@@ -24,8 +24,8 @@ anything sent upstream. Claude writes tests outside Mesa, runs builds and CTS, r
 | 3 | Indexed input, indexed and dynamic shapes | **done** 2026-12-13: `c6e4aceb2892` (IDVS deps), `64a2b1b1561b` (poly), `e3df6ec83b01` (GS dyn SSBOs), `95737430e0af` (PrimitiveID), `68ba6f37e93c` (JM launch); limits in the hook. `test/gs` 12/12, CTS 84 Pass + 10 NotSupported, 0 failures | `basic emit input instanced varying` (94 tests) |
 | 4 | Layers, primitive ID, adjacency, restart | **done** 2026-12-14: `c74413e32c79` (cube preload), `57fc60695f91` (layer cull), `ce3240e8ee51` (pan PrimitiveID layout), `d4d65fd49c2b` (FS PrimitiveID), `c19174c21a20` (adjacency), `d0cb5fea6d3c` (poly), `895082484242` (restart); hook now `f92cdd206996`. Geometry list 104 Pass + 2 NotSupported, adjacency/PrimitiveID extra list 406 Pass + 76 NotSupported, 0 faults | `layered builtin_variable` (106 tests) |
 | 5 | Indirect draws | **done** 2026-12-14: `d7ce2a09aa65` (upstream JM fix: empty indexed indirect draws), `242949d8a8fc` (5a), `b8118794e38f` (factor GS jobs), `0a3b5d782e3a` (indirect GS); hook now `893cf8b7a706`. `test/gs` 27/27 direct + `--indirect`, step 3/4 lists unchanged, 0 faults | `test/gs --indirect` + new cases (CTS has almost no GS + indirect tests) |
-| 6 | Opt-in switch, limits, 32-bit build | 5 of 8 boxes ticked 2026-12-14 (`install-step6a`, commit pending); open: 32-bit + FEX, DXVK/Portal 2, install/upstream decision | all 200 geometry tests, no baseline regressions |
-| 7 | Tessellation through `src/poly`, plus `multiDrawIndirect` on JM | 7a done 2026-12-14 (with step 6, commit pending); 7b-7f blocked by 6 | `dEQP-VK.tessellation.*` sample passes; DXVK reports feature level 11_0 |
+| 6 | Opt-in switch, limits, 32-bit build | 5 of 8 boxes ticked 2026-12-14 (`install-step6a`), committed 2026-12-15 as `09e91502d521` (hook dropped); open: 32-bit + FEX, DXVK/Portal 2, install/upstream decision | all 200 geometry tests, no baseline regressions |
+| 7 | Tessellation through `src/poly`, plus `multiDrawIndirect` on JM | 7a done 2026-12-14, committed 2026-12-15 as `632681fa1757`. 7b-7e exist as uncommitted, agent-generated WIP (found 2026-12-15): not ticked, 3 open bugs (`test/tess`); 7f partly run on a frozen build of the WIP (2026-12-15) | `dEQP-VK.tessellation.*` sample passes; DXVK reports feature level 11_0 |
 
 Rules: one step at a time, each ends with its check plus `vk-cts/gs-check.sh TAG` (the 5935-test regression list). Step 1
 decides how vertex fetch works, so the step 2 details below may change after it.
@@ -387,10 +387,10 @@ step 3/4 lists with the flag on, `swvs_test`, and `gs-check`.
       (`panvk_vX_physical_device.c:315`). Keep `shaderTessellationAndGeometryPointSize` false (342, problem 5).
       Keep `multiviewGeometryShader` false too: on v7, `load_view_index` asserts the stage is not COMPUTE
       (`panvk_lower_sysvals`), and the SW VS is a compute shader.
-      **Done 2026-12-14** (in the tree, tested as `install-step6a`; commit pending): `PANVK_G52_GEOMETRY` (DEBUG_GET_ONCE_BOOL_OPTION) through
+      **Done 2026-12-14** (tested as `install-step6a`; committed `09e91502d521`): `PANVK_G52_GEOMETRY` (DEBUG_GET_ONCE_BOOL_OPTION) through
       `panvk_geometry_shader_enabled()`; both features still false (`:352`, `:387`).
 - [x] Limits (955-959), starting at the Vulkan minimums: 32 invocations, 64 input and 64 output components, 256 vertices, 1024
-      total output components. **Done 2026-12-14** (in the tree, tested as `install-step6a`; commit pending): 32/64/64/256/1024 when the switch is on, else 0
+      total output components. **Done 2026-12-14** (tested as `install-step6a`; committed `09e91502d521`): 32/64/64/256/1024 when the switch is on, else 0
       (`:965-969`).
 - [x] Remove the throwaway debug hooks from steps 1 and 2. **Done 2026-12-14** in the tree: `sw_vs`/`gs` debug
       flags, the `PANVK_DEBUG(SW_VS)` compile path and the plain-draw SW VS blocks are gone (no references left);
@@ -436,26 +436,54 @@ tessellation for GL 4.0. The DirectX 9 targets (Half-Life, Half-Life 2, Portal, 
       assert `drawCount == 1` (`draw.c:2162`, `:2194`). Loop over the draws on the CPU with `stride`, then set the feature
       (`panvk_vX_physical_device.c:320`) and `maxDrawIndirectCount` (`:993`) for v7. Check: the multi-draw indirect tests
       in `dEQP-VK.draw.*` (Claude makes the list), then the 5935 baseline. Can be done before or after the GS steps.
-      **Done 2026-12-14** (in the tree, tested as `install-step6a`; commit pending): CPU loop `panvk_cmd_draw_indirect_array` + v7 `draw_id` sysval,
+      **Done 2026-12-14** (tested as `install-step6a`; committed `632681fa1757`): CPU loop `panvk_cmd_draw_indirect_array` + v7 `draw_id` sysval,
       `multiDrawIndirect` and `maxDrawIndirectCount` UINT32_MAX on v7 (not behind the switch). `lists/mdi-7a.txt`
       427 Pass/125 NotSupported/0 fail (was 321/231), baseline 0 changed, `test/gs` 6 mdi cases pass in all modes.
+      Left (2026-12-15): nothing in 7a itself. The 125 NotSupported are 65 "exclusive compute queue" + 60
+      `VK_KHR_draw_indirect_count` (drawIndirectCount, v10+ only, not needed for 11_0). Ships with step 6: the 32-bit/FEX
+      build and the install decision cover it too. The commit has no message body (Jordan may reword).
 - [ ] 7b TCS and TES as stages in panvk: compiling and linking shaders, descriptor and push-constant handling for the two
       stages, and dynamic `patchControlPoints`. The TCS uses `poly_nir_lower_tcs`. The TES uses `poly_nir_lower_tes`, as
       a hardware VS with no GS and on the step 1 software path with a GS.
+      **WIP in the tree (2026-12-15), not ticked:** written (`panvk_compile_tess_shader`, TCS/TES binding, TES dynamic
+      SSBOs, dynamic `patchControlPoints`). Open: bug 1 (meta ops drop the TCS/TES) and bug 2 (no relink on a VS-only
+      change, upstream), both shown by `test/tess`.
 - [ ] 7c Tessellator kernels compiled for v7 and their launch: the same route as the step 5 GS kernels, plus a
       `poly_tess_params` upload (partitioning, winding, point mode, output primitive).
+      **WIP, not ticked:** `libpan/tessellator.cl` (setup, isoline/tri/quad count + generate, a one-thread prefix sum,
+      `panlib_tess_patch_compute`) + the params upload; works on the board (`test/tess` controls pass). Open:
+      `pan_compile.c` makes every v7 libpan kernel `MESA_SHADER_KERNEL`, including Gallium Panfrost's. Checked
+      2026-12-15: all 22 existing v7 kernels change only the stage field (5 -> 0xe), same machine code; a GL ES smoke
+      test (256 KiB `panlib_copy_mem` copy + indirect dispatch) passes on the G52. The change still covers every v7 kernel.
 - [ ] 7d JM job chain per draw: TCS compute job → tessellator jobs (count, prefix sum, generate) → TES draw through the
       step 5 indirect path. Plus indirect tessellated draws.
+      **WIP, not ticked:** `panvk_tess_prepare_frontend` + `panvk_cmd_draw_tess`, one batch per tessellated draw, TES
+      drawn as a non-indexed indirect draw; direct, indexed, indirect and with a GS run. Open: bug 3 (isolines ignore
+      lineWidth, raster prim without a GS).
 - [ ] 7e Expose it opt-in like step 6, v7 only. Start at the Vulkan minimum limits. Keep
       `shaderTessellationAndGeometryPointSize` false (problem 5).
+      **WIP, not ticked:** `PANVK_G52_TESSELLATION=1`, v7 only, point size false as asked, but the limits are not the
+      Vulkan minimums this box asks for: TCS per-vertex in/out and TES in/out are 128 (minimum 64), TCS total output
+      4096 (minimum 2048); generation level 64, patch size 32 and per-patch output 120 are the minimums.
 - [ ] 7f Checks: a `dEQP-VK.tessellation.*` sample (Claude makes the list; the group is large), then the baseline with
       the switch off and on, then DXVK's reported feature level.
+      **Partly, by the session that wrote the WIP, on its own build only:** tess sample 265 = 140 Pass/125 NotSupported/0
+      fail, descriptors 55 = 31/24/0, two 5935 baselines 0 changed. Still to do after the fixes: gs-check + gs-flagon on a
+      frozen build, the sample again, `test/tess`, DXVK's feature level.
+      2026-12-15, on a frozen build of the WIP (HEAD `632681fa1757`, `build/g52-review.iECtP1`), with geometry on and
+      tessellation off/on: both 5935 baselines 0 changed (4061/1730/144), `vk13_test` all pass, the two lists again
+      140/125/0 and 31/24/0, `test/tess` as before, 0 faults. Not run: the baseline with every switch off. DXVK v2.0:
+      its feature-level count goes 10_1 -> 11_0 with tessellation on, but D3D11 device creation fails in both modes
+      (maximum feature level 0) because panvk v7 has no transform feedback / geometry streams (see Astroneer below).
 
 **Risks:** speed (each tessellated draw adds at least three compute passes and memory traffic), the poly heap size, and
 the 500 ms job limit at high tessellation levels (problem 7).
 
 **Astroneer** (Unreal Engine 4, x86-64 Windows, so it runs through Proton and DXVK under FEX):
 - Steps 6 and 7 together would get it past the feature-level check.
+- **Found 2026-12-15:** DXVK v2.0 creates no D3D11 device at all here: it needs transform feedback and geometry
+  streams (`VK_EXT_transform_feedback`), which panvk v7 does not expose, so even 10_1 fails with or without steps 6-7.
+  D3D9 games (Portal 2) are not affected. This is a blocker before 11_0 matters.
 - A second blocker this plan doesn't cover: this G52 has no BC4-BC7 textures (`dxvk-probe/README.md`: the probe layer
   only reports them, `has_texture_compression_bc`, `panvk_vX_physical_device.c:291`). Desktop UE4 games normally ship
   BC5 normal maps and BC7 textures. Those would need decompressing on upload, which would be a separate project.
@@ -784,3 +812,22 @@ the 500 ms job limit at high tessellation levels (problem 7).
   Rounds 2-3: 497-520, with up to 18 points between two runs of the same config. No regression shows above the
   noise (about +/-4%). step7 with the switches off was below base in 6 scenes on every run, but step7 with them on,
   which runs the same code for these draws, was not, so it reads as drift. 0 faults (2 shrinker lines).
+- 2026-12-15, split of the tested 6a diff for committing (Jordan: "commit 6 and 7a from the tested diff"). Claude did
+  not commit: Mesa's AGENTS.md says agents make no changes in `src/panfrost`/`src/poly`, and Jordan commits and writes
+  the messages himself. Prepared `vk-cts/results/gs-step6-commit6.patch` (on 0a3b5d782e3a, hook dropped: switch +
+  limits, removes the hook-only non-GS path of `panvk_draw_prepare_sw_vs_job`) and `gs-step6-commit7a.patch` (CPU
+  drawCount loop, v7 `draw_id` sysval, multiDrawIndirect on v7). Dry run in a temp index: 6 -> tree e90fe614d7ef,
+  then 7a -> 68fe5752f981 = the tested tree. Commit 6 alone compiles (jm draw v6/v7, physical_device v6/v7/v10/v12,
+  0 warnings). The commands are in the chat: `git reset` (mixed) to 0a3b5d782e3a, `git apply --cached`, plain
+  `git commit` twice. No file is touched, so the tess WIP stays and nothing rebuilds.
+- 2026-12-15 02:30, commits checked (Jordan: "Check the commits"): step 6 `09e91502d521` (tree e90fe614 = the split)
+  and 7a `632681fa1757` (tree 68fe5752 = the tested `install-step6a` tree) on `0a3b5d782e3a`; the hook is out of the
+  branch, kept as `g52-geometry-pre6`. `gs-percommit.sh 0a3b5d782e3a..g52-geometry`: both compile alone, 0 warnings
+  (plus physical_device v6/v7/v10/v12 for step 6 earlier). Messages: subject + `Generated-by: LLM`, no body; reset and
+  both commits in the same second (01:57:04), so made by a script. The tess WIP is unchanged on top (tree 04a8c139).
+- 2026-12-15, review of another session's frozen checks of the WIP (`mesa-panvk-gs/build/g52-review.iECtP1`, pasted
+  by Jordan), checked against its logs: board results = `test/tess` (plus `gpl_vs_then_solo` failing on
+  install-step6a); limits as stated; libpan stage-only change and GL ES smoke as stated; baselines, lists, vk13 and 0
+  faults as stated. Two corrections: its "both modes" are geometry on with tessellation off/on (not all switches off);
+  DXVK's 10_1 -> 11_0 is DXVK's count before its baseline checks, the real device creation gives feature level 0 in
+  both modes (no transform feedback). Details under 7c, 7e, 7f and Astroneer.

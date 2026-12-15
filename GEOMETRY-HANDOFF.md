@@ -52,17 +52,18 @@ tolerated but he fixes them when told.
 | 3 indexed/dynamic | `c6e4aceb2892` IDVS job deps (**upstream bug fix**); `64a2b1b1561b` poly vertex ID stride; `e3df6ec83b01` GS dynamic SSBOs; `95737430e0af` PrimitiveID discard; `68ba6f37e93c` indexed GS draws on JM |
 | 4 layers/primID/adjacency/restart | `c74413e32c79` cube preload; `57fc60695f91` layer cull; `ce3240e8ee51` v7 PrimitiveID varyings; `d4d65fd49c2b` FS PrimitiveID; `c19174c21a20` adjacency on v7; `d0cb5fea6d3c` poly restart split; `895082484242` GS primitive restart |
 | 5 indirect | `d7ce2a09aa65` skip empty indexed indirect draws (**upstream JM bug fix**, see Gotchas); `242949d8a8fc` SW VS base instance in the shader; `b8118794e38f` factor GS jobs (`panvk_add_gs_jobs`); `0a3b5d782e3a` indirect GS draws on JM |
-| hook | `893cf8b7a706` panvk: Add local sw_vs and gs debug hooks (**throwaway, always the top commit, dropped in step 6**) |
+| 6 opt-in | `09e91502d521` panvk: Make geometry shaders opt-in on v7 (`PANVK_G52_GEOMETRY=1`; hook dropped, kept as branch `g52-geometry-pre6` = `893cf8b7a706`) |
+| 7a | `632681fa1757` panvk: Support multi-draw indirect on v7 (tree = tested `install-step6a`) |
 
 Results at `install-step5a` (= HEAD): flag off 0 of 5935 changed; flag on `test/gs` 27/27 direct and `--indirect`,
 `swvs_test` 36/36, geometry lists 84/10 + 104/2 Pass/NotSupported, extra lists 406/76 and 40/304, 0 GPU faults.
 The **installed** driver everywhere (system + both Steam copies) is still step 0 (`git-7db7eb1717`).
 
-**Step 6 + 7a (2026-12-14, uncommitted, Jordan's):** `PANVK_G52_GEOMETRY=1` replaces the hook (v7 only, off by
+**Step 6 + 7a (tested 2026-12-14, committed 2026-12-15 by a script, `Generated-by: LLM`, no message body):** `PANVK_G52_GEOMETRY=1` replaces the hook (v7 only, off by
 default; gates `geometryShader` + limits); 7a = CPU loop over `drawCount` + v7 `draw_id` sysval, `multiDrawIndirect`
 on for v7 without the switch. Tested as `install-step6a`: switch off and on 0 of 5935 changed, all lists 0 fail,
 `test/gs` 35/0 failed (2 known upstream bugs), 0 faults. Details in the tracker log. To commit as two commits
-(6 and 7a) without the hook, then the usual commit checks.
+(6 and 7a) without the hook: done, both commits checked (trees, gs-percommit 0 warnings).
 
 **Step 7 tessellation WIP (found 2026-12-15, uncommitted, on top of 6 + 7a):** +813/-43 in 13 files, opt-in
 `PANVK_G52_TESSELLATION=1`; saved as `vk-cts/results/gs-step7-tess-wip.diff` (the 6a diff still applies under it),
@@ -80,7 +81,9 @@ Withdrawn after testing: stale FS push uniforms after a set rebind (JM re-upload
 Also from the review (not tested): `pan_compile.c` makes every v7 libpan kernel `MESA_SHADER_KERNEL`, including
 Gallium Panfrost's; the limits are not the Vulkan minimums. Provenance: the `/tmp/panvk-step6` scripts generated the
 6/7a and tess code (tracker log 2026-12-15), so the trailer is `Generated-by: LLM` unless Jordan says otherwise.
-Suggested order: commit 6 and 7a from the tested diff, then put the tess diff back, fix 1-3, rerun `test/tess`.
+6 and 7a are committed; the tess WIP sits uncommitted on top. Next: fix 1-3, rerun `test/tess`, then 7f on a
+frozen build (another session's frozen checks of 2026-12-15 are in the tracker log). **DXVK v2.0 creates no D3D11
+device on panvk v7 at all (no transform feedback)**, so tessellation alone does not get D3D11 games running.
 
 ## How the GS works now (code map, names are stable, grep for lines)
 
