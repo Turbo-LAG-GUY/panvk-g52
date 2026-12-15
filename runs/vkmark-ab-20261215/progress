@@ -1,0 +1,32 @@
+start 2026-12-15T00:28:26-05:00 uptime 29770.86
+run 1/3 base  uptime 29770.92  load 2.03
+  rc 0  Score: 490
+run 1/3 step6a  uptime 29907.11  load 2.72
+  rc 0  Score: 483
+run 1/3 step6a-on  uptime 30043.46  load 3.93
+  rc 0  Score: 476
+run 1/3 step7-tess-wip  uptime 30179.75  load 3.30
+  rc 0  Score: 479
+run 1/3 step7-tess-wip-on  uptime 30316.23  load 3.44
+  rc 0  Score: 499
+run 2/3 step6a  uptime 30452.23  load 2.99
+  rc 0  Score: 515
+run 2/3 step6a-on  uptime 30588.22  load 3.20
+  rc 0  Score: 519
+run 2/3 step7-tess-wip  uptime 30724.37  load 3.24
+  rc 0  Score: 501
+run 2/3 step7-tess-wip-on  uptime 30860.85  load 2.91
+  rc 0  Score: 506
+run 2/3 base  uptime 30996.91  load 3.11
+  rc 0  Score: 517
+run 3/3 step6a-on  uptime 31133.45  load 3.06
+  rc 0  Score: 503
+run 3/3 step7-tess-wip  uptime 31269.49  load 3.48
+  rc 0  Score: 503
+run 3/3 step7-tess-wip-on  uptime 31405.55  load 3.24
+  rc 0  Score: 515
+run 3/3 base  uptime 31541.73  load 3.14
+  rc 0  Score: 520
+run 3/3 step6a  uptime 31678.14  load 3.55
+  rc 0  Score: 497
+done 2026-12-15T01:02:36-05:00, panfrost kernel lines: 2

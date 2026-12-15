@@ -1,0 +1,28 @@
+ERROR:             VkInstanceCreateInfo::pApplicationInfo::apiVersion has value of 0 which is not permitted. If apiVersion is not 0, then it must be greater than or equal to the value of VK_API_VERSION_1_0 [VUID-VkApplicationInfo-apiVersion]
+WARNING: panvk is not a conformant Vulkan implementation, testing use only.
+npu-guard: blocked open of /dev/dri/renderD128
+=======================================================
+    vkmark 2017.08
+=======================================================
+    Vendor ID:      0x13B5
+    Device ID:      0x72120000
+    Device Name:    Mali-G52 MC2
+    Driver Version: 109457507
+    Device UUID:    97a5a8870819898632e252a26b19ff39
+=======================================================
+[vertex] device-local=true: FPS: 532 FrameTime: 1.880 ms
+[vertex] device-local=false: FPS: 566 FrameTime: 1.767 ms
+[texture] anisotropy=0: FPS: 665 FrameTime: 1.504 ms
+[texture] anisotropy=16: FPS: 664 FrameTime: 1.506 ms
+[shading] shading=gouraud: FPS: 457 FrameTime: 2.188 ms
+[shading] shading=blinn-phong-inf: FPS: 453 FrameTime: 2.208 ms
+[shading] shading=phong: FPS: 380 FrameTime: 2.632 ms
+[shading] shading=cel: FPS: 374 FrameTime: 2.674 ms
+[effect2d] kernel=edge: FPS: 440 FrameTime: 2.273 ms
+[effect2d] kernel=blur: FPS: 179 FrameTime: 5.587 ms
+[desktop] <default>: FPS: 535 FrameTime: 1.869 ms
+[cube] <default>: FPS: 670 FrameTime: 1.493 ms
+[clear] <default>: FPS: 780 FrameTime: 1.282 ms
+=======================================================
+                                   vkmark Score: 515
+=======================================================

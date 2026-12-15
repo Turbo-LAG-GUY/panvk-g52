@@ -776,3 +776,11 @@ the 500 ms job limit at high tessellation levels (problem 7).
   off). The Bresenham MSAA check was not tested. (4) NOT A BUG on JM, finding withdrawn: JM uploads the VS and FS
   push uniforms again on every draw from `gfx->sysvals` (`:2019-2031`), so a directly written set address still
   reaches the FS. FS_PUSH_UNIFORMS gates only CSF. `ssbo_rebind` passes and stays as a guard.
+- 2026-12-15 01:05, vkmark A/B (Jordan: "run the vkmark A/B comparison"): vkmark has only vertex + fragment shaders, so
+  this checks the ordinary draw path for slowdowns, not the new features. install-base, install-step6a off/on and
+  install-step7-tess-wip off/on, 3 rounds with the order rotated, default run (13 scenes x 10 s, 800x600 on xrdp :10,
+  DRI3), `tools/vkmark-ab.sh` + `tools/vkmark-ab-summary.py`, results in `runs/vkmark-ab-20261215/` (summary.txt).
+  Scores (median): base 517, 6a 497, 6a-on 503, 7 501, 7-on 506. Round 1 was low for every config (476-499).
+  Rounds 2-3: 497-520, with up to 18 points between two runs of the same config. No regression shows above the
+  noise (about +/-4%). step7 with the switches off was below base in 6 scenes on every run, but step7 with them on,
+  which runs the same code for these draws, was not, so it reads as drift. 0 faults (2 shrinker lines).
