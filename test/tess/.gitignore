@@ -1,0 +1,4 @@
+# build outputs (./build.sh) and run results
+tess_test
+*.spv
+out/
