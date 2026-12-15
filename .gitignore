@@ -1,0 +1,11 @@
+# Built by the build.sh in each test folder (test/gs and test/tess have their own .gitignore)
+test/fp16/fp16_test
+test/fp16/*.spv
+test/fp16/strict-fma/fp16_strict
+test/fp16/strict-fma/fp16_strict.c
+test/fp16/strict-fma/*.spv
+test/swvs/swvs_test
+test/swvs/*.spv
+# No build script; built by hand. The SPIR-V next to vk13_test.c is tracked for the same reason.
+test/vk13_test
+tools/drm_list

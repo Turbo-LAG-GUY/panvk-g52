@@ -1,0 +1,26 @@
+#version 450
+// Arithmetic throughput: 16 vec4 FMAs per loop step, fp32 (default) or fp16 (-DF16).
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : enable
+layout(local_size_x = 64) in;
+#ifdef F16
+#define T f16vec4
+#define S float16_t
+#else
+#define T vec4
+#define S float
+#endif
+layout(std430, binding = 0) writeonly buffer O { float o[]; };
+layout(push_constant) uniform P { uint iters; float m; float k; } p;
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    T m = T(S(p.m)), k = T(S(p.k));
+    T a0 = T(S(float(i & 7u) * 0.001)), a1 = a0 + T(S(0.25)), a2 = a0 + T(S(0.5)), a3 = a0 + T(S(0.75));
+    for (uint t = 0u; t < p.iters; t++) {
+        a0 = fma(a0, m, k); a1 = fma(a1, m, k); a2 = fma(a2, m, k); a3 = fma(a3, m, k);
+        a0 = fma(a0, m, k); a1 = fma(a1, m, k); a2 = fma(a2, m, k); a3 = fma(a3, m, k);
+        a0 = fma(a0, m, k); a1 = fma(a1, m, k); a2 = fma(a2, m, k); a3 = fma(a3, m, k);
+        a0 = fma(a0, m, k); a1 = fma(a1, m, k); a2 = fma(a2, m, k); a3 = fma(a3, m, k);
+    }
+    T s = a0 + a1 + a2 + a3;
+    o[i] = float(s.x) + float(s.y) + float(s.z) + float(s.w);
+}

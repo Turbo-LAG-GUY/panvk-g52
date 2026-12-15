@@ -1,0 +1,25 @@
+#!/bin/sh
+# Run a program on the Mali-G52 with panvk from Mesa main (Vulkan 1.3).
+#   panvk13 vulkaninfo --summary
+#   panvk13 vkcube
+# Only this ICD is loaded (the system panvk 25.2.8 stays the default for everything else).
+# panvk's device discovery also tries the NPU (etnaviv) render node, so the NPU guard is
+# preloaded; without it this script refuses to run.
+set -e
+D=/home/jordan/Documents/AI_Projects/mesa-panvk/install
+GUARD=/home/jordan/Documents/AI_Projects/npu-upscale/gpu-speed/build/no-npu-guard.so
+ICD=/usr/local/share/vulkan/icd.d/panfrost_icd.aarch64.json   # system copy (root step 260; library = fp16 branch since step 270)
+[ -f "$ICD" ] || ICD=$D/share/vulkan/icd.d/panfrost_icd.aarch64.json
+# PANVK13_ICD=FILE picks another build, e.g. the fp16 test build:
+#   PANVK13_ICD=~/Documents/AI_Projects/mesa-panvk-fp16/install/share/vulkan/icd.d/panfrost_icd.aarch64.json
+[ -n "$PANVK13_ICD" ] && ICD=$PANVK13_ICD
+
+[ -f "$GUARD" ] || { echo "panvk13: NPU guard $GUARD missing, refusing to run" >&2; exit 1; }
+[ -f "$ICD" ] || { echo "panvk13: $ICD missing (build/install mesa-panvk first)" >&2; exit 1; }
+[ $# -gt 0 ] || { echo "usage: panvk13 PROGRAM [ARGS...]" >&2; exit 1; }
+
+export VK_DRIVER_FILES="$ICD"      # loader >= 1.3.207
+export VK_ICD_FILENAMES="$ICD"     # older loaders (Steam runtime, snaps)
+export PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1   # Mesa still marks panvk on v7 as not well-tested
+export LD_PRELOAD="$GUARD${LD_PRELOAD:+:$LD_PRELOAD}"
+exec "$@"
