@@ -1,7 +1,7 @@
 # Geometry shaders (then tessellation) on the G52: handoff for steps 6 and 7
 
-Rewritten 2026-12-14 at the end of step 5 (steps 0-5 done and committed, nothing pushed). A new session starts here,
-then reads:
+Rewritten 2026-12-14 at the end of step 5 (steps 0-5 done and committed, nothing pushed); updated 2026-12-15 with
+the step 7 tessellation WIP and the `test/tess` results. A new session starts here, then reads:
 1. `GEOMETRY-STEPS-2-6.md`: status table, the step 6 and step 7 checklists, open questions, log (newest last). The
    step 2-5 sections there are history now; their log entries hold every result and decision.
 2. `GEOMETRY-SHADER-PLAN.md`: why it works this way; "problem N" = its section 4.
@@ -64,6 +64,24 @@ on for v7 without the switch. Tested as `install-step6a`: switch off and on 0 of
 `test/gs` 35/0 failed (2 known upstream bugs), 0 faults. Details in the tracker log. To commit as two commits
 (6 and 7a) without the hook, then the usual commit checks.
 
+**Step 7 tessellation WIP (found 2026-12-15, uncommitted, on top of 6 + 7a):** +813/-43 in 13 files, opt-in
+`PANVK_G52_TESSELLATION=1`; saved as `vk-cts/results/gs-step7-tess-wip.diff` (the 6a diff still applies under it),
+frozen as `install-step7-tess-wip`. Review + board tests (`test/tess`, 14 cases): 5 fail, 0 faults. Open bugs, fixes
+are Jordan's:
+1. **Meta ops drop the TCS/TES**: `meta_gfx_start/end` save/restore only VS/FS/GS (`panvk_vX_cmd_meta.c`), the runtime
+   binds NULL TCS/TES with the meta pipeline; the next draw of a still-bound tess pipeline aborts in `translate_prim`.
+   `test/tess clear_attach`, `blit` (control `clear_rebind`).
+2. **No relink on a VS-only change** (upstream, see Gotchas): `gpl_vs_then_tess`, `gpl_vs_then_solo`.
+3. **Isolines ignore lineWidth**: without a GS `panvk_get_raster_prim` is the patch list, so `draw->line_width` = 1.0
+   (`jm/panvk_vX_cmd_draw.c`, varyings setup). `isolines_wide` (control `isolines`). Point mode is fine (trace: fixed
+   size 1.0); the Bresenham MSAA check uses the same prim and was not tested.
+
+Withdrawn after testing: stale FS push uniforms after a set rebind (JM re-uploads them every draw, see Gotchas).
+Also from the review (not tested): `pan_compile.c` makes every v7 libpan kernel `MESA_SHADER_KERNEL`, including
+Gallium Panfrost's; the limits are not the Vulkan minimums. Provenance: the `/tmp/panvk-step6` scripts generated the
+6/7a and tess code (tracker log 2026-12-15), so the trailer is `Generated-by: LLM` unless Jordan says otherwise.
+Suggested order: commit 6 and 7a from the tested diff, then put the tess diff back, fix 1-3, rerun `test/tess`.
+
 ## How the GS works now (code map, names are stable, grep for lines)
 
 - Shader side (`panvk_vX_shader.c`): the API VS gets a SW variant (compute, `panvk_nir_lower_vs_to_cs`,
@@ -89,6 +107,14 @@ on for v7 without the switch. Tested as `install-step6a`: switch off and on 0 of
   above 0 (firstVertex/vertexOffset > 0, or smallest index > 0) with instanceCount > 1 reads wrong per-instance
   attributes; also on `install-base`. `test/gs firstvtx_inst` and `minidx_inst` reproduce it (print KNOWN). Keep new
   test cases clear of that combination unless they target it.
+- **Upstream JM relink bug (found 2026-12-15, not fixed):** JM relinks varyings only on `fs_user_dirty` (step 2 added
+  `|| GS`), not when only the VS changes. GPL fast-link pipelines share one FS object, so binding a pipeline with a
+  different VS output layout keeps the old link: black output. `test/tess gpl_vs_then_solo` (no tessellation) fails on
+  `install-base` and `install-step6a`. DXVK uses fast-link. The tess VS<->TES swap hits the same check.
+- **JM uploads the VS and FS push uniforms on every draw** (`panvk_draw_prepare_*`, from `gfx->sysvals`), so writing a
+  sysval directly is safe on JM; the `FS_PUSH_UNIFORMS` dirty bit only gates CSF.
+- **A full-image `vkCmdClearColorImage` binds no pipeline** (vk_meta clears with the load op): use a blit or
+  `vkCmdClearAttachments` to test meta pipeline binds.
 
 - **Precompiled libpan kernels have no GPU model**: `bifrost_get_quirks` gets arch_minor 0, so v7 gets
   `BIFROST_LIMITED_CLPER`: `sub_group_broadcast`/`reduce`/`read_invocation` emit an 8-lane CLPER that asserts in
@@ -126,6 +152,13 @@ on for v7 without the switch. Tested as `install-step6a`: switch off and on 0 of
   KNOWN and do not count.
   Covers static/dynamic shapes, instancing, indexed + firstIndex/vertexOffset/firstInstance, restart 16/32-bit, zero
   counts, GPU-written commands, 2 layers, 2000 draws, and three heap-limit cases.
+- `panvk13/test/tess/tess_test` (Claude's, 14 cases vs lavapipe references, same harness and `--ref` as `test/gs`):
+  each case runs in its own process (an assert does not stop the run) and is tagged `[bug N]` or `[control]`; needs
+  `PANVK_G52_TESSELLATION=1` (cases skip otherwise, except `gpl_vs_then_solo`, which runs on any build). Exit 0 pass,
+  1 fail/crash, 2 setup, 3 skipped. On `install-step7-tess-wip`: fail `clear_attach`, `blit` (abort),
+  `gpl_vs_then_tess`, `gpl_vs_then_solo`, `isolines_wide`; pass the other 9 (`out/run-step7-tess-wip.txt`).
+- `panvk13` is a local git repo since 2026-12-15 (`master`, no remote): Claude commits tests and tracker changes there
+  when Jordan asks. vkmark A/B across builds: `tools/vkmark-ab.sh OUTDIR` + `tools/vkmark-ab-summary.py OUTDIR`.
 - `panvk13/test/swvs/swvs_test` (36 cases): needs the `sw_vs` hook (runs the SW VS before plain direct draws).
 - `vk-cts/lists/`: `mdi-7a.txt` (552 multi-draw/DrawIndex cases), `gs-step6-sample.txt` (1538 GS cases outside
   `dEQP-VK.geometry`); `gs-step3.txt` (94) + `gs-step4.txt` (106) = the geometry tests; `gs-step4-extra.txt` (482:
@@ -151,6 +184,9 @@ cd ~/Documents/AI_Projects/vk-cts && ./gs-percommit.sh 895082484242..HEAD
 I=~/Documents/AI_Projects/mesa-panvk-gs/install-TAG/share/vulkan/icd.d/panfrost_icd.aarch64.json
 cd ~/Documents/AI_Projects/panvk13/test/gs
 PANVK13_ICD=$I PANVK_DEBUG=gs,sync MESA_SHADER_CACHE_DISABLE=true ../../panvk13 ./gs_test [--indirect] [case...]
+cd ../tess
+PANVK13_ICD=$I PANVK_G52_GEOMETRY=1 PANVK_G52_TESSELLATION=1 PANVK_DEBUG=sync MESA_SHADER_CACHE_DISABLE=true \
+  ../../panvk13 ./tess_test [case...]
 ```
 
 Baseline for gs-check: 5935 tests, 4061 Pass, 1730 NotSupported, 144 Crash (one pre-existing query-pool assert).
@@ -191,6 +227,8 @@ Astroneer; what `src/poly` already has; Honeykrisp as the model; pieces 7a-7f; r
   `PAN_ARCH >= 10` today) and `maxDrawIndirectCount` (`:993`) for v7. `drawIndirectCount` stays v10+ (not needed for
   11_0). Check: the multi-draw tests in `dEQP-VK.draw.*` (Claude makes the list) + the 5935 baseline; add a
   `drawCount > 1` case (with and without a GS) to `test/gs`.
+- **State 2026-12-15**: 7b-7f exist as uncommitted WIP (see Branch state: 3 open bugs, `test/tess`). The plan below is
+  what it was built from.
 - 7b-7f: TCS/TES as panvk stages through `poly_nir_lower_tcs` / `poly_nir_lower_tes`, tessellator kernels from
   `src/poly/cl/tessellation.cl` compiled for v7 (a grep on 2026-12-14 found no direct `sub_group_*`/`poly_prefix_sum`
   calls in `tessellation.cl`; `restart.h` has them. Recheck everything it includes, see Gotchas), JM job chain TCS -> tessellator -> TES draw through the step 5 indirect path, opt-in switch, checks.
