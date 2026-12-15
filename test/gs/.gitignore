@@ -1,0 +1,4 @@
+# build outputs (./build.sh) and run results
+gs_test
+*.spv
+out/

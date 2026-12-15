@@ -1,0 +1,12 @@
+#version 460
+// pass-through triangles, even primitives to layer 0, odd ones to layer 1
+layout(triangles) in;
+layout(triangle_strip, max_vertices = 3) out;
+layout(location = 0) in vec4 v_color[];
+layout(location = 0) out vec4 g_color;
+void main() {
+    for (int i = 0; i < 3; i++) {
+        gl_Position = gl_in[i].gl_Position; g_color = v_color[i]; gl_Layer = gl_PrimitiveIDIn & 1; EmitVertex();
+    }
+    EndPrimitive();
+}
