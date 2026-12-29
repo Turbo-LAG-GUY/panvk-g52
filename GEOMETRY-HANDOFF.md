@@ -1,13 +1,18 @@
 # Geometry shaders (then tessellation) on the G52: handoff for steps 6 and 7
 
 Rewritten 2026-12-14 at the end of step 5 (steps 0-5 done and committed, nothing pushed); updated 2026-12-15 with
-the step 7 tessellation WIP and the `test/tess` results. A new session starts here, then reads:
+step 7 (tessellation committed and checked) and the `test/tess` results. A new session starts here, then reads:
 1. `GEOMETRY-STEPS-2-6.md`: status table, the step 6 and step 7 checklists, open questions, log (newest last). The
    step 2-5 sections there are history now; their log entries hold every result and decision.
 2. `GEOMETRY-SHADER-PLAN.md`: why it works this way; "problem N" = its section 4.
 3. `GEOMETRY-STEPS-0-1.md`: only if step 1 code needs explaining.
 
 Keep this file, the tracker and memory `panvk-geometry-shader-plan.md` current after every step.
+
+**2026-12-29: step 8, BC4/BC5 textures, added** (Jordan runs it in a new session). A step 8 session reads "Who does
+what" and "How a step goes" below, then the tracker's "Step 8" section: hardware facts (this G52 lacks BC4-BC7), the
+emulation design after RADV's ETC2/ASTC, checkboxes 8.0-8.11 and the test lists. Base: branch `g52-geometry` at
+`158391293ccc`. GPU work goes through the NPU guard as before, and Steam must be closed for CTS runs.
 
 ## Who does what (Panfrost AI policy, `docs/drivers/panfrost.rst`)
 
@@ -40,7 +45,32 @@ Jordan's preferences: concise reviews; give a recommendation, not a survey; he w
 offer non-interactive rebase todos (`GIT_SEQUENCE_EDITOR="cp FILE"`) when a commit series needs fixing; long lines are
 tolerated but he fixes them when told.
 
-## Branch state (2026-12-14)
+## Where things stand (2026-12-15) and what is left
+
+Steps 0-7 are committed on `g52-geometry` (HEAD `158391293ccc`, nothing pushed) and checked on `install-step7-tess`;
+**Installed 2026-12-15 (Jordan: "Make the install system wide steam and all for all upgrades"):** both Steam copies
+(i386 + x86_64) = release builds of `158391293ccc` (`x86-mesa-panvk/README.md`, last section). System arm64: root step
+**310** (`~/alta-npu/root-steps/310-panvk-g52-geometry-tess.sh`, Jordan runs it with sudo) swaps the library for the
+tested stage (`mesa-panvk-step7/stage-arm64`, sha256 7a594b48...) and puts `PANVK_G52_GEOMETRY=1` +
+`PANVK_G52_TESSELLATION=1` in /etc/environment + /etc/environment.d/91-alta-panvk-g52.conf (login, so Steam gets them
+too). Until 310 runs and Jordan logs in again, the system library stays `git-7db7eb1717` and the switches are off
+everywhere. `--switches-off` drops only the switches; `--revert` puts 309's library back. Builds:
+`panvk13/build-step7-release.sh`; stage test: `panvk13/test-stage-arm64.sh LIB TAG`.
+
+The tracker has two open boxes, both step 6, plus the item 4 bugs:
+1. (done 2026-12-15: 32-bit builds, FEX tests and the struct layout check; see the x86 README.)
+2. DXVK: with `PANVK_G52_GEOMETRY=1`, turn off the probe layer's GS replacement and check the Portal 2 menu and HUD
+   (D3D9, so the missing transform feedback does not block it).
+3. Jordan: run root step 310 (install decided); upstream or not. The commit trailers are his call first
+   (7b-7e say `Assisted-by: LLM` + `Co-authored-by: Copilot`; 6/7a `Generated-by: LLM`). Candidates to send alone:
+   the relink fix in `158391293ccc` and `d7ce2a09aa65` (both upstream JM bugs).
+4. Tess bugs found 2026-12-15 by the whole CTS group (`vk-cts/tess-full.sh`, tracker log 06:30), only visible with
+   `pan_force_enable_shader_atomics=true`: isoline outer-edge symmetry (4 cases, line mode) and
+   `misc_draw.tess_factor_barrier_bug`. Not fixed; Jordan's code.
+Parked (tracker "Parked ideas"): a compute-only queue family. D3D11 games (Astroneer) stay blocked on transform
+feedback / geometry streams, which no step here covers.
+
+## Branch state (2026-12-15)
 
 `~/Documents/AI_Projects/mesa-panvk-gs` (worktree; objects in `mesa/.git`), branch `g52-geometry`, on top of step 0
 (`4ecf35b77a6c`, `7db7eb171733`):
@@ -54,10 +84,12 @@ tolerated but he fixes them when told.
 | 5 indirect | `d7ce2a09aa65` skip empty indexed indirect draws (**upstream JM bug fix**, see Gotchas); `242949d8a8fc` SW VS base instance in the shader; `b8118794e38f` factor GS jobs (`panvk_add_gs_jobs`); `0a3b5d782e3a` indirect GS draws on JM |
 | 6 opt-in | `09e91502d521` panvk: Make geometry shaders opt-in on v7 (`PANVK_G52_GEOMETRY=1`; hook dropped, kept as branch `g52-geometry-pre6` = `893cf8b7a706`) |
 | 7a | `632681fa1757` panvk: Support multi-draw indirect on v7 (tree = tested `install-step6a`) |
+| 7b-7e | `158391293ccc` panvk: Add opt-in v7 tessellation support (`PANVK_G52_TESSELLATION=1`; tested as `install-step7-tess`) |
 
-Results at `install-step5a` (= HEAD): flag off 0 of 5935 changed; flag on `test/gs` 27/27 direct and `--indirect`,
-`swvs_test` 36/36, geometry lists 84/10 + 104/2 Pass/NotSupported, extra lists 406/76 and 40/304, 0 GPU faults.
-The **installed** driver everywhere (system + both Steam copies) is still step 0 (`git-7db7eb1717`).
+Results at `install-step7-tess` (= HEAD `158391293ccc`): switches off 0 of 5935 changed; GS on `test/gs` all pass
+(2 KNOWN upstream), geometry/mdi/step-6 lists 0 fail, 0 changed; GS + tess on `test/tess` 14/14, tess lists 140/125
+and 31/24 Pass/NotSupported, 0 changed; 0 GPU faults. (`install-step5a` before: `test/gs` 27/27, `swvs_test` 36/36.)
+**Installed:** Steam copies `git-158391293c` (2026-12-15); system `git-7db7eb1717` until root step 310 runs.
 
 **Step 6 + 7a (tested 2026-12-14, committed 2026-12-15 by a script, `Generated-by: LLM`, no message body):** `PANVK_G52_GEOMETRY=1` replaces the hook (v7 only, off by
 default; gates `geometryShader` + limits); 7a = CPU loop over `drawCount` + v7 `draw_id` sysval, `multiDrawIndirect`
@@ -65,10 +97,16 @@ on for v7 without the switch. Tested as `install-step6a`: switch off and on 0 of
 `test/gs` 35/0 failed (2 known upstream bugs), 0 faults. Details in the tracker log. To commit as two commits
 (6 and 7a) without the hook: done, both commits checked (trees, gs-percommit 0 warnings).
 
+**Step 7 tessellation: committed 2026-12-15 03:27 as `158391293ccc`, all checks clean** (`install-step7-tess`: `test/tess`
+14/14, tess CTS lists 0 fail, all three 5935 baselines 0 changed, 0 faults; tracker 7f). Trailers `Assisted-by: LLM` +
+`Co-authored-by: Copilot`, no body (6/7a: `Generated-by: LLM`); Jordan's call before anything goes upstream. The bug
+2 fix (relink on a VS change) is an upstream JM fix worth sending alone. History below.
+
 **Step 7 tessellation WIP (found 2026-12-15, uncommitted, on top of 6 + 7a):** +813/-43 in 13 files, opt-in
 `PANVK_G52_TESSELLATION=1`; saved as `vk-cts/results/gs-step7-tess-wip.diff` (the 6a diff still applies under it),
-frozen as `install-step7-tess-wip`. Review + board tests (`test/tess`, 14 cases): 5 fail, 0 faults. Open bugs, fixes
-are Jordan's:
+frozen as `install-step7-tess-wip`. Review + board tests (`test/tess`, 14 cases): 5 fail, 0 faults. **Update 02:43:**
+a scripted change fixed bugs 1 and 3 and set the limits to the minimums (uncommitted; `install-step7-tess-fix1`:
+2 fail, both bug 2). Bugs as found:
 1. **Meta ops drop the TCS/TES**: `meta_gfx_start/end` save/restore only VS/FS/GS (`panvk_vX_cmd_meta.c`), the runtime
    binds NULL TCS/TES with the meta pipeline; the next draw of a still-bound tess pipeline aborts in `translate_prim`.
    `test/tess clear_attach`, `blit` (control `clear_rebind`).
@@ -81,8 +119,7 @@ Withdrawn after testing: stale FS push uniforms after a set rebind (JM re-upload
 Also from the review (not tested): `pan_compile.c` makes every v7 libpan kernel `MESA_SHADER_KERNEL`, including
 Gallium Panfrost's; the limits are not the Vulkan minimums. Provenance: the `/tmp/panvk-step6` scripts generated the
 6/7a and tess code (tracker log 2026-12-15), so the trailer is `Generated-by: LLM` unless Jordan says otherwise.
-6 and 7a are committed; the tess WIP sits uncommitted on top. Next: fix 1-3, rerun `test/tess`, then 7f on a
-frozen build (another session's frozen checks of 2026-12-15 are in the tracker log). **DXVK v2.0 creates no D3D11
+All three were fixed in `158391293ccc`. **DXVK v2.0 creates no D3D11
 device on panvk v7 at all (no transform feedback)**, so tessellation alone does not get D3D11 games running.
 
 ## How the GS works now (code map, names are stable, grep for lines)
@@ -159,7 +196,9 @@ device on panvk v7 at all (no transform feedback)**, so tessellation alone does 
   each case runs in its own process (an assert does not stop the run) and is tagged `[bug N]` or `[control]`; needs
   `PANVK_G52_TESSELLATION=1` (cases skip otherwise, except `gpl_vs_then_solo`, which runs on any build). Exit 0 pass,
   1 fail/crash, 2 setup, 3 skipped. On `install-step7-tess-wip`: fail `clear_attach`, `blit` (abort),
-  `gpl_vs_then_tess`, `gpl_vs_then_solo`, `isolines_wide`; pass the other 9 (`out/run-step7-tess-wip.txt`).
+  `gpl_vs_then_tess`, `gpl_vs_then_solo`, `isolines_wide`; pass the other 9 (`out/run-step7-tess-wip.txt`). On `install-step7-tess` (the commit): 14/14. Per-build runs in
+  `test/tess/runs/BUILD`; `vk-cts/tess-flagon.sh TAG` runs it plus the tess CTS lists and the tess-on baseline.
+  Bug page source: `test/tess/report/index.html` (claude.ai artifact "G52 tessellation bugs").
 - `panvk13` is a local git repo since 2026-12-15 (`master`, no remote): Claude commits tests and tracker changes there
   when Jordan asks. vkmark A/B across builds: `tools/vkmark-ab.sh OUTDIR` + `tools/vkmark-ab-summary.py OUTDIR`.
 - `panvk13/test/swvs/swvs_test` (36 cases): needs the `sw_vs` hook (runs the SW VS before plain direct draws).
@@ -180,6 +219,8 @@ ninja -C build -j2 src/panfrost/vulkan/libpanvk_v7.a.p/jm_panvk_vX_cmd_draw.c.o 
 cd ~/Documents/AI_Projects/vk-cts && ./gs-check.sh TAG > results/gs-TAG.log 2>&1
 # flag-on checks on that build: test/gs (gs,sync / gs, direct / --indirect), --compile, swvs_test, 4 lists (~15 min)
 cd ~/Documents/AI_Projects/vk-cts && ./gs-flagon.sh TAG > results/gs-TAG-flagon.log 2>&1
+# tess-on checks on that build: test/tess (runs/TAG), tess sample 265 + descriptors 55, 5935 with both switches on (~25 min)
+cd ~/Documents/AI_Projects/vk-cts && ./tess-flagon.sh TAG > results/gs-TAG-tessflagon.log 2>&1
 # each commit of a series compiles alone (JM draw v6/v7, shader v6/v7/v10, libpan CL v6/v7/v10 when it differs)
 cd ~/Documents/AI_Projects/vk-cts && ./gs-percommit.sh 895082484242..HEAD
 
@@ -195,7 +236,7 @@ PANVK13_ICD=$I PANVK_G52_GEOMETRY=1 PANVK_G52_TESSELLATION=1 PANVK_DEBUG=sync ME
 Baseline for gs-check: 5935 tests, 4061 Pass, 1730 NotSupported, 144 Crash (one pre-existing query-pool assert).
 Faults: `journalctl -k | grep -i panfrost` (gs-check and gs-flagon count them per run).
 
-## Step 6: where to start (expose it, opt-in)
+## Step 6: the plan as written (done except items 4-6, see "Where things stand")
 
 Today the GS is visible only through the hook `893cf8b7a706`, which holds:
 - `PANVK_DEBUG=gs` (`panvk_instance.c`/`.h`) gating `.geometryShader = PAN_ARCH == 7 && PANVK_DEBUG(GS)`
@@ -220,7 +261,7 @@ Plan (tracker step 6 has the checklist):
 6. Then Jordan decides about installing it system-wide (a root step) and about upstream (MR 38401, CSF-only GS draft,
    is the open question in the tracker).
 
-## Step 7: where to start (tessellation, plus multiDrawIndirect on JM)
+## Step 7: the plan as written (done 2026-12-15, `632681fa1757` + `158391293ccc`)
 
 Read the tracker's Step 7 section (why: DXVK feature level 11_0 needs `multiDrawIndirect` and `tessellationShader`;
 Astroneer; what `src/poly` already has; Honeykrisp as the model; pieces 7a-7f; risks).

@@ -1,6 +1,6 @@
 # Geometry shaders, steps 2 to 6: tracker and edit points
 
-(Step 7, tessellation, was added 2026-12-13. It is in this file too.)
+(Step 7, tessellation, was added 2026-12-13, and step 8, BC4/BC5 textures, on 2026-12-29. Both are in this file too.)
 
 Started 2026-12-08. Jordan decided that day to do the remaining steps. This file tracks them and lists what each one touches.
 **New session? Start with `GEOMETRY-HANDOFF.md`** (state, workflow, commands, step 1 gotchas, refreshed line numbers).
@@ -24,8 +24,9 @@ anything sent upstream. Claude writes tests outside Mesa, runs builds and CTS, r
 | 3 | Indexed input, indexed and dynamic shapes | **done** 2026-12-13: `c6e4aceb2892` (IDVS deps), `64a2b1b1561b` (poly), `e3df6ec83b01` (GS dyn SSBOs), `95737430e0af` (PrimitiveID), `68ba6f37e93c` (JM launch); limits in the hook. `test/gs` 12/12, CTS 84 Pass + 10 NotSupported, 0 failures | `basic emit input instanced varying` (94 tests) |
 | 4 | Layers, primitive ID, adjacency, restart | **done** 2026-12-14: `c74413e32c79` (cube preload), `57fc60695f91` (layer cull), `ce3240e8ee51` (pan PrimitiveID layout), `d4d65fd49c2b` (FS PrimitiveID), `c19174c21a20` (adjacency), `d0cb5fea6d3c` (poly), `895082484242` (restart); hook now `f92cdd206996`. Geometry list 104 Pass + 2 NotSupported, adjacency/PrimitiveID extra list 406 Pass + 76 NotSupported, 0 faults | `layered builtin_variable` (106 tests) |
 | 5 | Indirect draws | **done** 2026-12-14: `d7ce2a09aa65` (upstream JM fix: empty indexed indirect draws), `242949d8a8fc` (5a), `b8118794e38f` (factor GS jobs), `0a3b5d782e3a` (indirect GS); hook now `893cf8b7a706`. `test/gs` 27/27 direct + `--indirect`, step 3/4 lists unchanged, 0 faults | `test/gs --indirect` + new cases (CTS has almost no GS + indirect tests) |
-| 6 | Opt-in switch, limits, 32-bit build | 5 of 8 boxes ticked 2026-12-14 (`install-step6a`), committed 2026-12-15 as `09e91502d521` (hook dropped); open: 32-bit + FEX, DXVK/Portal 2, install/upstream decision | all 200 geometry tests, no baseline regressions |
-| 7 | Tessellation through `src/poly`, plus `multiDrawIndirect` on JM | 7a done 2026-12-14, committed 2026-12-15 as `632681fa1757`. 7b-7e exist as uncommitted, agent-generated WIP (found 2026-12-15): not ticked, 3 open bugs (`test/tess`); 7f partly run on a frozen build of the WIP (2026-12-15) | `dEQP-VK.tessellation.*` sample passes; DXVK reports feature level 11_0 |
+| 6 | Opt-in switch, limits, 32-bit build | 5 of 8 boxes ticked 2026-12-14 (`install-step6a`), committed 2026-12-15 as `09e91502d521` (hook dropped); 32-bit + FEX done 2026-12-15; Steam copies installed 2026-12-15, system = root step 310 (Jordan); open: DXVK/Portal 2, upstream decision | all 200 geometry tests, no baseline regressions |
+| 7 | Tessellation through `src/poly`, plus `multiDrawIndirect` on JM | 7a done 2026-12-14, committed 2026-12-15 as `632681fa1757`. **7b-7f done 2026-12-15**: 7b-7e committed 03:27 as `158391293ccc` "panvk: Add opt-in v7 tessellation support" (agent-written WIP + fixes for the 3 `test/tess` bugs; trailers `Assisted-by: LLM` + `Co-authored-by: Copilot`); 7f run on that commit. Nothing pushed | `dEQP-VK.tessellation.*` sample passes; DXVK reports feature level 11_0 |
+| 8 | BC4/BC5 textures, emulated (the G52 has no BC4-BC7 in hardware) | **added 2026-12-29, not started**; Jordan runs it in a new session | `texture.compressed` BC4/BC5 cases pass, 5935 baseline unchanged, Astroneer shows its normal maps |
 
 Rules: one step at a time, each ends with its check plus `vk-cts/gs-check.sh TAG` (the 5935-test regression list). Step 1
 decides how vertex fetch works, so the step 2 details below may change after it.
@@ -405,9 +406,15 @@ step 3/4 lists with the flag on, `swvs_test`, and `gs-check`.
       rasterization, robustness, draw non_line): 429 Pass, 0 fail, 0 faults. NotSupported = features panvk lacks
       (vertexPipelineStoresAndAtomics, a second queue family, tessellation, ClipDistance, some YCbCr formats, polygon
       modes, shaderTessellationAndGeometryPointSize, longVector, float64), not the switch.
-- [ ] 32-bit build (`x86-mesa-panvk/build-i386-gs.sh`), FEX tests, and a size/offset comparison of every CPU/GPU struct.
+- [x] 32-bit build (`x86-mesa-panvk/build-i386-gs.sh`), FEX tests, and a size/offset comparison of every CPU/GPU struct.
+      Done 2026-12-15 on `158391293ccc` (release builds, `panvk13/build-step7-release.sh`): the 29 CPU-written GPU structs
+      have the same offsets and sizes on i386, x86_64 and arm64 (clang record layouts, real build flags); under FEX both
+      arches pass vk13_test (switches off/on), fp16, `test/gs` and `test/tess` 14/14 on the Mali, 0 faults
+      (`x86-mesa-panvk/README.md`, last section).
 - [ ] DXVK: with the feature on, turn off the probe layer's GS replacement and check the Portal 2 menu and HUD.
 - [ ] Then decide about installing it system-wide and about upstream (Jordan).
+      Install decided 2026-12-15 ("system wide steam and all for all upgrades"): Steam copies installed; system =
+      root step 310 (Jordan runs it), which also sets both switches for every login. Upstream: still open.
 
 ## Step 7: tessellation (added 2026-12-13)
 
@@ -442,30 +449,34 @@ tessellation for GL 4.0. The DirectX 9 targets (Half-Life, Half-Life 2, Portal, 
       Left (2026-12-15): nothing in 7a itself. The 125 NotSupported are 65 "exclusive compute queue" + 60
       `VK_KHR_draw_indirect_count` (drawIndirectCount, v10+ only, not needed for 11_0). Ships with step 6: the 32-bit/FEX
       build and the install decision cover it too. The commit has no message body (Jordan may reword).
-- [ ] 7b TCS and TES as stages in panvk: compiling and linking shaders, descriptor and push-constant handling for the two
+- [x] 7b TCS and TES as stages in panvk: compiling and linking shaders, descriptor and push-constant handling for the two
       stages, and dynamic `patchControlPoints`. The TCS uses `poly_nir_lower_tcs`. The TES uses `poly_nir_lower_tes`, as
       a hardware VS with no GS and on the step 1 software path with a GS.
-      **WIP in the tree (2026-12-15), not ticked:** written (`panvk_compile_tess_shader`, TCS/TES binding, TES dynamic
+      **Committed `158391293ccc` (2026-12-15):** written (`panvk_compile_tess_shader`, TCS/TES binding, TES dynamic
       SSBOs, dynamic `patchControlPoints`). Open: bug 1 (meta ops drop the TCS/TES) and bug 2 (no relink on a VS-only
-      change, upstream), both shown by `test/tess`.
-- [ ] 7c Tessellator kernels compiled for v7 and their launch: the same route as the step 5 GS kernels, plus a
+      change, upstream), both shown by `test/tess`. 2026-12-15 02:43: bug 1 fixed in the tree (meta saves/restores
+      TCS/TES, uncommitted, scripted); bug 2 still open. Both fixed in `158391293ccc` (bug 2: the relink condition
+      also checks the VS dirty bit, `jm/panvk_vX_cmd_draw.c:1832`).
+- [x] 7c Tessellator kernels compiled for v7 and their launch: the same route as the step 5 GS kernels, plus a
       `poly_tess_params` upload (partitioning, winding, point mode, output primitive).
-      **WIP, not ticked:** `libpan/tessellator.cl` (setup, isoline/tri/quad count + generate, a one-thread prefix sum,
+      **In `158391293ccc`:** `libpan/tessellator.cl` (setup, isoline/tri/quad count + generate, a one-thread prefix sum,
       `panlib_tess_patch_compute`) + the params upload; works on the board (`test/tess` controls pass). Open:
       `pan_compile.c` makes every v7 libpan kernel `MESA_SHADER_KERNEL`, including Gallium Panfrost's. Checked
       2026-12-15: all 22 existing v7 kernels change only the stage field (5 -> 0xe), same machine code; a GL ES smoke
       test (256 KiB `panlib_copy_mem` copy + indirect dispatch) passes on the G52. The change still covers every v7 kernel.
-- [ ] 7d JM job chain per draw: TCS compute job → tessellator jobs (count, prefix sum, generate) → TES draw through the
+- [x] 7d JM job chain per draw: TCS compute job → tessellator jobs (count, prefix sum, generate) → TES draw through the
       step 5 indirect path. Plus indirect tessellated draws.
-      **WIP, not ticked:** `panvk_tess_prepare_frontend` + `panvk_cmd_draw_tess`, one batch per tessellated draw, TES
+      **In `158391293ccc`:** `panvk_tess_prepare_frontend` + `panvk_cmd_draw_tess`, one batch per tessellated draw, TES
       drawn as a non-indexed indirect draw; direct, indexed, indirect and with a GS run. Open: bug 3 (isolines ignore
-      lineWidth, raster prim without a GS).
-- [ ] 7e Expose it opt-in like step 6, v7 only. Start at the Vulkan minimum limits. Keep
+      lineWidth, raster prim without a GS). 2026-12-15 02:43: fixed in the tree (`panvk_draw_raster_prim`, uncommitted). In `158391293ccc`, which also uses it for the
+      tiler point-size check (`:1029`).
+- [x] 7e Expose it opt-in like step 6, v7 only. Start at the Vulkan minimum limits. Keep
       `shaderTessellationAndGeometryPointSize` false (problem 5).
-      **WIP, not ticked:** `PANVK_G52_TESSELLATION=1`, v7 only, point size false as asked, but the limits are not the
+      **In `158391293ccc`:** `PANVK_G52_TESSELLATION=1`, v7 only, point size false as asked, but the limits are not the
       Vulkan minimums this box asks for: TCS per-vertex in/out and TES in/out are 128 (minimum 64), TCS total output
       4096 (minimum 2048); generation level 64, patch size 32 and per-patch output 120 are the minimums.
-- [ ] 7f Checks: a `dEQP-VK.tessellation.*` sample (Claude makes the list; the group is large), then the baseline with
+      2026-12-15 02:43: set to the minimums in the tree; in `158391293ccc`.
+- [x] 7f Checks: a `dEQP-VK.tessellation.*` sample (Claude makes the list; the group is large), then the baseline with
       the switch off and on, then DXVK's reported feature level.
       **Partly, by the session that wrote the WIP, on its own build only:** tess sample 265 = 140 Pass/125 NotSupported/0
       fail, descriptors 55 = 31/24/0, two 5935 baselines 0 changed. Still to do after the fixes: gs-check + gs-flagon on a
@@ -475,6 +486,10 @@ tessellation for GL 4.0. The DirectX 9 targets (Half-Life, Half-Life 2, Portal, 
       140/125/0 and 31/24/0, `test/tess` as before, 0 faults. Not run: the baseline with every switch off. DXVK v2.0:
       its feature-level count goes 10_1 -> 11_0 with tessellation on, but D3D11 device creation fails in both modes
       (maximum feature level 0) because panvk v7 has no transform feedback / geometry streams (see Astroneer below).
+      **Done 2026-12-15 on `158391293ccc`** (`install-step7-tess`, clean tree, 0 warnings): switches off 5935 baseline 0
+      changed + layer test; GS on `test/gs` all pass (2 KNOWN upstream instancing), geometry/mdi/step6 lists 0 fail,
+      5935 0 changed; GS + tess on `test/tess` 14/14, tess sample 140/125/0, descriptors 31/24/0, 5935 0 changed;
+      0 faults throughout. DXVK level: not rerun (the fixes don't touch features; device creation fails anyway).
 
 **Risks:** speed (each tessellated draw adds at least three compute passes and memory traffic), the poly heap size, and
 the 500 ms job limit at high tessellation levels (problem 7).
@@ -493,6 +508,99 @@ the 500 ms job limit at high tessellation levels (problem 7).
   Then log whether the game creates hull/domain shaders and which BC formats it uploads. The result shows how much of
   7b-7f and BC decoding the game really needs.
 
+## Step 8: BC4/BC5 textures (added 2026-12-29)
+
+Jordan, 2026-12-29: "I want to add BC4/BC5 support to the driver". A new session does this step; it may take a while.
+Same rules as steps 1-7: Jordan writes all of `src/panfrost` (and any shared `src/vulkan` helper), Claude gives
+locations, reviews, builds, writes tests outside Mesa and runs the CTS. Line numbers: `158391293ccc`.
+
+**Why.** DXVK games store normal maps as BC5 and masks as BC4. Astroneer created 70 BC textures in run 8 (its
+`.objs` list): **59 BC5, 7 BC4**, 3 BC6H, 1 BC7. Until now the probe layer stands in for BC4-BC7 with flat EAC/ASTC
+blocks (`dxvk-probe/README.md`, items 5-10), so every surface lacks detail.
+
+**What the hardware has.** Read from this board's Mali on 2026-12-29 (`DRM_PANFROST_PARAM_TEXTURE_FEATURES0`,
+`/dev/dri/renderD129`): `0xf7fe03fe`. It has all seven ETC2/EAC formats, ASTC 2D/3D LDR and HDR, and BC1-BC3.
+**It lacks BC4, BC5, BC6H and BC7** (bits 10-16). panvk already maps the formats (`src/panfrost/lib/pan_format.c:253-256`,
+`FMTC(RGTC1/2_*, BC4/BC5_*, R16/RG16_*)`) but hides them, because `format_is_supported()`
+(`panvk_physical_device.c:871`) checks each compressed format's `texfeat_bit` against that register. So this is
+emulation, not a switch.
+
+**Proposed design** (Jordan decides). Emulate the way RADV does ETC2 and ASTC: `src/vulkan/runtime/vk_texcompress_etc2.c`
+(its header lists the rules an emulated format must keep), `radv_image.c` `radv_image_get_plane_format()`,
+`meta/radv_meta_etc_decode.c`; ANV has `anv_astc_emu.c`; lavapipe also uses the ETC2 helper. The image keeps the raw
+blocks in plane 0 and gets a hidden decoded plane. Every write into the image runs a small decode job, and sampled
+views point at the decoded plane.
+
+- [ ] 8.0 Optional, about 10 minutes, Jordan's OK first: confirm on the board that the texture unit really can't
+      decode them. In a scratch build only, OR bits 10-13 into the compressed-format mask and run the
+      `dEQP-VK.texture.compressed.*bc4*|*bc5*` cases through the NPU guard with `PANVK_DEBUG=sync`. Expected: a GPU
+      fault or wrong texels (the register is right). If they pass, step 8 shrinks to a quirk; that's unlikely.
+- [ ] 8.1 Decoded format. R8/RG8 UNORM/SNORM costs 2x the BC size, R16/RG16 4x. panfrost's own table pairs BC4 with
+      R16_UNORM (the interchange format Valhall decodes to). Start with R8/RG8, and move to R16 only if the
+      `texture.compressed` precision checks fail.
+- [ ] 8.2 Format support (`get_image_plane_format_features()`, `panvk_physical_device.c:898`). Report BC4/BC5
+      UNORM/SNORM as SAMPLED_IMAGE, SAMPLED_IMAGE_FILTER_LINEAR, TRANSFER_SRC/DST and BLIT_SRC, optimal tiling only.
+      No STORAGE, no attachments, no HOST_IMAGE_TRANSFER: line 957 adds that to any format with features, and
+      `hostImageCopy = true` (`panvk_vX_physical_device.c:498`). Image format properties must agree.
+      `textureCompressionBC` (`has_texture_compression_bc()`, vX:311) stays false because it needs BC6H/BC7 too;
+      Vulkan allows per-format BC support without it.
+- [ ] 8.3 Image (`panvk_image.h`: `planes[PANVK_MAX_PLANES]` = 3, `plane_count`, `struct panvk_image_plane`). Add the
+      decoded plane and include it in memory requirements, binding and aliasing rules. The raw plane keeps the block
+      layout (a BC4 block is 8 bytes like R32G32_UINT, a BC5 block 16 bytes like R32G32B32A32_UINT), so copies and
+      block-texel views stay exact.
+- [ ] 8.4 Views and descriptors (`panvk_vX_image_view.c`). A view in a BC4/BC5 format samples the decoded plane. A
+      size-compatible uncompressed view (`BLOCK_TEXEL_VIEW_COMPATIBLE`, e.g. R32G32_UINT) uses the raw plane.
+- [ ] 8.5 Decode job: a compute shader built with nir_builder, like `vk_texcompress_etc2.c`, run through vk_meta. It
+      reads the raw plane and writes the decoded plane for the copied region, block-aligned, for every layer and mip
+      level touched. It runs after every write into the image: `CmdCopyMemoryToImageKHR` (buffer-to-image) and
+      `CmdCopyImage2` into a BC image (`panvk_vX_cmd_meta.c:502`, `:704`), and any other path that writes it. First
+      check which R8/RG8 (or R16) formats v7 can store to; if none can, decode with a draw into the decoded plane
+      as a colour attachment instead.
+- [ ] 8.6 Reads: image-to-buffer (`CmdCopyImageToMemoryKHR`, `:547`) and image-to-image copies *from* a BC image read
+      the raw plane, so a round trip is exact. Blits from a BC image sample the decoded plane.
+- [ ] 8.7 Ordering: the decode belongs to the copy command, before the app's next barrier, so the app's barrier
+      after its copy also covers the decode's writes. Check the batch and job order on JM.
+- [ ] 8.8 Opt-in switch like `PANVK_G52_GEOMETRY` (e.g. `PANVK_G52_BC45=1`), or always on: Jordan's call.
+- [ ] 8.9 Board tests (Claude writes them, `panvk13/test/bc45/`). Known blocks in both BC4 modes (red0 > red1 gives
+      8 values; red0 <= red1 gives 6 values plus 0 and 1, or -1 and 1 for SNORM), SNORM -128 and -127, partial
+      blocks at sizes that aren't multiples of 4 (Astroneer has 172x1628), mips, array layers, copy round trips, and
+      BC <-> R32G32_UINT image-to-image copies. References: lavapipe (has BC) and Mesa's CPU decoder
+      (`src/util/format/u_format_rgtc.c`).
+- [ ] 8.10 CTS: `dEQP-VK.texture.compressed.*bc4*|*bc5*`, `dEQP-VK.pipeline.*sampler*format.bc4*|*bc5*`,
+      `dEQP-VK.api.copy_and_blit.*bc4*|*bc5*`, `dEQP-VK.image.texel_view_compatible.*bc4*|*bc5*` and
+      `dEQP-VK.api.info.*format_properties*bc4*|*bc5*`, then `vk-cts/gs-check.sh TAG` (5935 baseline, 0 changes).
+- [ ] 8.11 In the game. The probe layer chooses "native" by itself for any format the driver supports, so only
+      BC6H/BC7 would still stand in. Astroneer run: 4 stand-ins instead of 70, normal maps visible, and GPU memory
+      compared with run 9 (1.57 GB resident, panfrost fdinfo `drm-resident-memory`).
+
+**Cost to watch: memory.** Raw plus decoded is 3x the BC size with R8/RG8 (5x with R16), and run 9 showed Astroneer is
+already memory-bound on this board. If that hurts, a later option is to transcode BC4/BC5 into EAC R11/RG11, which the
+G52 has natively at the same size as BC4/BC5, so raw plus EAC is 2x. That's lossy, so check the CTS thresholds.
+
+**Upstream angle.** A shared `vk_texcompress_rgtc` helper in `src/vulkan/runtime`, next to the ETC2 and ASTC ones,
+would serve any driver whose hardware lacks BC4/BC5. That's shared Mesa code, so Jordan writes it too.
+
+## Parked ideas (not part of the step plan)
+
+Ideas Jordan chose to keep aside (2026-12-15). Not scheduled; pick one up only after step 7, if at all.
+
+**A compute-only queue family on JM** (asked 2026-12-15). panvk exposes one GRAPHICS|COMPUTE|TRANSFER family on every
+generation, so the CTS skips 65 `api.command_buffers.indirect_compute_dispatch_*` cases ("Exclusive compute queue not
+supported", seen in the 7a list).
+- What it takes (Jordan's code, `src/panfrost`): a new `PANVK_QUEUE_FAMILY_*` value (`panvk_device.h:37`), an entry in
+  the family table (`panvk_physical_device.c:612`), and the four `switch`es in `panvk_vX_device.c` (priority check,
+  create, destroy, status); the create case can reuse `create_gpu_queue`. A JM queue is just a `vk_queue` + a syncobj.
+- Only a separate queue in name: the panfrost uapi has `PANFROST_JD_REQ_FS` and `PANFROST_JD_REQ_CYCLE_COUNT` only, so
+  compute jobs share the vertex/tiler slot (JS1), and both queues' jobs go through the same per-file scheduler entity
+  in submission order. The only new overlap: one queue's compute against the other's fragment jobs, on the same two
+  shader cores.
+- Buys: the 65 cases run; apps that use a dedicated compute queue when one exists (e.g. vkd3d-proton) would use it.
+  Nothing for the targets: Portal 2 / Half-Life go through DXVK D3D9, and GPU compute work here prefers OpenGL.
+- Watch: the family loop stops at the BIND family when sparse binding is off (`panvk_physical_device.c:636`), so put
+  the new family before BIND; a compute queue must also take transfer commands (copies, fills, updates), test those
+  on it; cross-queue `synchronization.*` CTS cases start running; the poly heap assumes strict batch order, fine as
+  long as only the graphics queue draws. JM only, or behind a switch like the others.
+
 ## Open questions
 
 | Question | Settled by |
@@ -502,7 +610,7 @@ the 500 ms job limit at high tessellation levels (problem 7).
 | Split large dynamic draws, or limit them? | step 3 |
 | Is 4d easier after step 5? | before starting 4d |
 | Does a heavy GS hit the 500 ms job limit (problem 7)? | step 3, `basic.output_128` and the `emit` group |
-| Does Astroneer create hull/domain shaders, and which BC formats does it use? | probe-layer test in step 7 (Astroneer paragraph) |
+| Does Astroneer create hull/domain shaders, and which BC formats does it use? | BC: **59 BC5, 7 BC4, 3 BC6H, 1 BC7** (run 8, 2026-12-26), hence step 8. Hull/domain: none up to the main menu (runs 8-9, 0 tess pipelines); in-game not seen yet |
 
 ## Log (newest last)
 
@@ -831,3 +939,89 @@ the 500 ms job limit at high tessellation levels (problem 7).
   faults as stated. Two corrections: its "both modes" are geometry on with tessellation off/on (not all switches off);
   DXVK's 10_1 -> 11_0 is DXVK's count before its baseline checks, the real device creation gives feature level 0 in
   both modes (no transform feedback). Details under 7c, 7e, 7f and Astroneer.
+- 2026-12-15, parked (Jordan: "add the compute queue idea to the tracker but push it to the side"): a compute-only
+  queue family on JM, written up under "Parked ideas". Not scheduled.
+- 2026-12-15 03:20, bug page (Jordan: "show me those tessellation bugs"). The tree had changed at 02:43:14 (4 files in
+  0.4 s, a script; tree 5f3d9329): meta save/restore of TCS/TES (bug 1), `panvk_draw_raster_prim` for the TES output
+  prim in the FS RSD and varyings (bug 3), tess limits at the Vulkan minimums. Frozen as `install-step7-tess-fix1`
+  (0 warnings, diff `results/gs-step7-tess-fix1.diff`). `test/tess`, one run per build into `test/tess/runs/<build>`:
+  step7-tess-wip 5 failed (as before), step7-tess-fix1 2 failed (`gpl_vs_then_tess`, `gpl_vs_then_solo` = bug 2),
+  0 faults. `panvk_emit_tiler_primitive` still uses `panvk_get_raster_prim` for its point-size check: harmless while
+  the TES variant reports no point-size write. Page with before/now images + code: claude.ai artifact "G52
+  tessellation bugs" (source `test/tess/report/index.html`).
+- 2026-12-15 04:10, step 7 commit checked (Jordan: "Check the commits the bug should be fine now"). `158391293ccc`
+  03:27 "panvk: Add opt-in v7 tessellation support", on `632681fa1757`, 15 files +850/-47, tree = the 02:43 tree
+  (`install-step7-tess-fix1`) + the relink fix (`|| gfx_state_dirty(cmdbuf, VS)` at `:1832`) + `:1029` on the new
+  helper. Message: subject + `Assisted-by: LLM` + `Co-authored-by: Copilot`, no body (6/7a use `Generated-by: LLM`).
+  gs-percommit 0 warnings (v6/v7/v10). Chain `gs-check` + `gs-flagon` + new `vk-cts/tess-flagon.sh` (lists copied to
+  `vk-cts/lists/tess-sample.txt`, `tess-descriptors.txt`) on `install-step7-tess`: all clean, see 7f. VS dirty is set
+  only by a real VS bind change, meta end and the TES swap; CSF has no varying link, so the fix is JM-only. 7b-7f
+  ticked. Bug page republished with the commit's images + checks.
+- 2026-12-15 04:25: handoff brought up to date: new "Where things stand" section (steps 0-7 committed; open = the
+  three step 6 boxes, 32-bit now incl. the tess structs), branch-state results from `install-step7-tess`, step 6/7
+  "where to start" sections retitled as the plans as written, `tess-flagon.sh` in the command list.
+- 2026-12-15 05:55, install everywhere (Jordan: "Make the install system wide steam and all for all upgrades").
+  `panvk13/build-step7-release.sh`: clean worktree `mesa-panvk-step7` at `158391293ccc`; arm64 (0 warnings, sha256
+  7a594b48), host tools from it into `x86-mesa-panvk/hostbin-158391293c` (the old `hostbin-fp16` predates the compiler
+  changes of steps 1-7), x86_64 (0 warnings, 267e44e3), i386 (4 known atomic-alignment warnings, 00172880);
+  `libpan_shaders_v6..v14.c` identical in all three. Struct layouts: 29 structs identical on the three ABIs. arm64
+  stage (`test-stage-arm64.sh`): switches off/on features as expected, vk13_test, fp16, probe 13/0, nullrp modes 1+2,
+  `test/gs`, `test/tess` 14/14, 0 faults; ICD/drirc identical to /usr/local. FEX (temp ICD, both arches): vk13_test
+  off/on, fp16, `test/gs`, `test/tess` 14/14 on the Mali (i386 also probe + nullrp), 0 faults. Steam copies installed
+  (old stages kept as `stage-<arch>-7db7eb1717`); rootfs ICD check vk13_test + tess_test pass. Root step 310 written
+  and pinned (`--check` OK); Jordan runs it, then logs in again. Step 6 32-bit box ticked.
+- 2026-12-15 06:30, "what would it take for full step 7 tessellation": whole `dEQP-VK.tessellation` group (1114,
+  `vk-cts/lists/tess-full.txt`, `vk-cts/tess-full.sh`) on `install-step7-tess`, both switches on. As shipped: 195 Pass,
+  919 NotSupported, 0 fail, 0 faults. With `pan_force_enable_shader_atomics=true` (env override of the driconf option,
+  turns on `vertexPipelineStoresAndAtomics`): 503 Pass, 606 NotSupported, **5 Fail**, 0 faults. The fails are new tess
+  bugs: (a) 4 × `invariance.outer_edge_symmetry.isolines_{equal,fractional_odd}_spacing_{cw,ccw}` "set of mirrored
+  edges isn't equal" (line mode only; the `_point_mode` and fractional_even cases pass; the test also has a GS);
+  (b) `misc_draw.tess_factor_barrier_bug`, image mismatch (TCS barrier between writing and reading tess factors).
+  Still NotSupported: 568 `tess_io` need `multiViewport` (v7 has one viewport), 25 `VK_EXT_shader_object`, 13 point
+  size (`shaderTessellationAndGeometryPointSize`, problem 5). None of those three is a tessellation feature.
+- 2026-12-15 evening, "Astroneer is installed and steam is up": Steam runs under FEX as process `exe`, so
+  `pgrep -x steam` never saw it; the five GPU scripts (gs-flagon, tess-flagon, tess-full, test-stage-arm64,
+  vkmark-ab) now also check `steamwebhelper` like the NPU ladders (the 11:36 tess-full runs were before Steam
+  started at 20:51). Root step 310 not run yet. Astroneer = Proton Experimental 11.0-100, DXVK v3.2.1. Probe layer:
+  x86_64 build, transform feedback stand-in, GS replacement only without a real GS, tess pipelines counted
+  (`dxvk-probe/README.md` "Astroneer setup"; lavapipe check PASS). Hook `dxvk-probe/astroneer-vulkan.sh on` (Proton
+  user_settings.py, Astroneer only). First launch by Jordan pending.
+- 2026-12-26 evening, "Astroneer talk with the other sessions" (heads-up sent to all four sessions; the "Astroneer on
+  upgraded Mesa driver" session sends "done"). Four launches (Jordan's first, then by me via `steam://rungameid`):
+  hook bug (no SteamGameId -> read STEAM_COMPAT_APP_ID too), layer not loaded (pressure-vessel's VK_LAYER_PATH makes the
+  loader ignore VK_ADD_LAYER_PATH -> hook prepends to VK_LAYER_PATH), then DXVK 3.2.1 wanted descriptorIndexing (panvk
+  v9+ only; layer now fakes the 4 bits, details `dxvk-probe/README.md` "First launches"). **Run 4: DXVK created a D3D11
+  feature level 11_0 device on the G52 with geometryShader + tessellationShader from the driver itself (the
+  switches), swapchain 1600x900, first frame presented, 0 faults.** Stopped at the expected wall: `Cannot create
+  texture: Format 83` = BC5_UNORM -> UE4 fatal error. No hull/domain shaders seen yet (only 1 pipeline before the
+  stop). Next step is Jordan's pick (BC stand-in in the layer / real transcoding / BC emulation in panvk).
+- 2026-12-26 ~20:00, Jordan picked the BC stand-in (layer, not Mesa): BC4/BC5 -> EAC R11/RG11, BC7 -> ASTC 4x4,
+  BC6H -> ASTC 4x4 HDR, flat constant blocks. **Run 5 got past the BC wall**, presented the first frame, then hit one GPU
+  job fault about 16 s later (`DATA_INVALID_FAULT`, js=1 = vertex/tiler/compute) -> `PANVK_DEBUG=sync` abort -> Wine
+  hang, game stopped by me. Which command faulted is unknown; candidates include panvk's compute-based copy into
+  EAC/ASTC images, the GS/tess compute paths (0 tess pipelines counted by frame 1), or anything else new after frame 1. Run 6 (Jordan's OK
+  pending) uses the layer's submit log to name the faulting submit. Details `dxvk-probe/README.md` "First launches" 5-6.
+- 2026-12-26 20:14, run 6 (Jordan's OK): same fault at the same job address. The faulting submit holds DXVK's first resource
+  relocation (54 image->image copies + 68 buffer copies, memory defrag/eviction). panvk v7 does image copies with
+  compute (js=1), so a compute image copy of one of those images is the main suspect (3D 16^3 and 3D 1x1x1
+  2D_ARRAY_COMPATIBLE images, D32S8 1x1, 2D colour). Not related to the BC stand-in. This is Jordan's code
+  (src/panfrost); next: name the job (PANVK_DEBUG=trace) or replay S8's copies in a board test with Steam closed.
+- 2026-12-26 20:24, run 7 (PANVK_DEBUG=sync,trace, Jordan's OK) **corrected that**. The faulting job is panvk's v7
+  descriptor-copy compute job (`bifrost/panvk_vX_meta_desc_copy.c`) with ONE workgroup of 2050 threads: DXVK's fixed
+  2048-sampler heap + 2, which exists only because the probe layer fakes descriptor indexing. The image copies were
+  innocent. Fixed in the layer (heap binding cut to 128 = panvk v7's maxPerStageDescriptorSamplers; writes past it
+  dropped and counted). Not a panvk bug within its advertised limits. Note for Jordan if v7 ever gets real descriptor
+  indexing: that dispatch is `pan_pack_work_groups_compute(..., 1,1,1, copy_count,1,1)` with only an assert (< 1023)
+  guarding it; it would need splitting into workgroups. Run 8 with the cut is waiting for Jordan's OK.
+- 2026-12-26 20:37, run 8 (Jordan's OK): **Astroneer's 3D main menu renders on the G52**, 0 GPU faults, 615 pipelines,
+  64 BC stand-ins, sampler heap indices 0-43 of 128. About 2 FPS with PANVK_DEBUG=sync. No hull/domain (tess) pipelines
+  yet; in-game is the next test (Jordan's call: a new game, not his SAVE_1, because Astroneer autosaves).
+  Jordan then drove the menus himself: ~1 FPS, GPU-bound (~7 submits/frame at ~150-175 ms each), still rendering at
+  1920x1080 because borderless fullscreen ignores the 720p setting; 41 full load+store passes in the slowest submit.
+  Quit cleanly at 22:26 with 0 faults, still no tess pipelines.
+- 2026-12-26 22:53, run 9 (speed run, Jordan's OK): no sync/logging, exclusive fullscreen 1280x720, all low. Menu again,
+  0 faults; loading screens ~37 FPS, menu ~2-3 FPS. Now memory-bound, not GPU-bound: 1.57 GB of GPU buffers resident in
+  3.7 GB RAM, game memory in swap (51% iowait). Still no tess pipelines (needs in-game).
+- 2026-12-29: **step 8 added** (Jordan: "I want to add BC4/BC5 support to the driver ... I'll spawn another code
+  session since it might take a while"). Read this board's `TEXTURE_FEATURES_0` = `0xf7fe03fe`: BC1-BC3, ETC2/EAC and
+  ASTC are in hardware, BC4-BC7 are not, so BC4/BC5 must be emulated. Plan and checkboxes in the step 8 section.
