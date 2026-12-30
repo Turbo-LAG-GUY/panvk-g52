@@ -88,3 +88,8 @@ See `FP16.md`: the G52's fp16 hardware works through panvk if the shader just us
 unreported capability). `test/fp16/fp16_test` checks 20 ops against Vulkan's precision rules and measures FMA (1.89x)
 and fp16-storage read speed (1.56x). `PANVK13_ICD=FILE ./panvk13 ...` runs against another build, e.g. the fp16 test
 build in `~/Documents/AI_Projects/mesa-panvk-fp16`.
+
+## License
+
+This repository is under the MIT license ([LICENSE](LICENSE)). The driver code in the Mesa fork
+(https://github.com/Turbo-LAG-GUY/mesa-g52) keeps Mesa's own licenses.
