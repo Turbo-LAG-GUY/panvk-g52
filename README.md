@@ -1,4 +1,29 @@
-# Vulkan 1.3 on the Mali-G52 (panvk from Mesa main)
+# panvk on the Mali-G52: notes, tests and scripts
+
+Vulkan work on Mesa's panvk driver for the Mali-G52 (Bifrost v7, job manager) in a Libre Computer Alta
+(Amlogic A311D). The driver code is in the Mesa fork https://github.com/Turbo-LAG-GUY/mesa-g52. This repo holds
+the plans, the step tracker, the board tests and the helper scripts.
+
+Mesa branches in the fork, on upstream Mesa main 8a9009e0482c (2026-11-14):
+
+| Branch | What it has |
+|---|---|
+| `g52-geometry` | Geometry shaders, multi-draw indirect and tessellation on v7, emulated in compute (`src/poly`). Opt in with `PANVK_G52_GEOMETRY=1` / `PANVK_G52_TESSELLATION=1`. Also fp16, the i386 alignment fixes, and the vertex shader and layer fixes. |
+| `g52-robustness2` | Opt-in robustness2 paths for Bifrost v7 |
+| `panvk-fp16` | `shaderFloat16` on v7 and the fp16 denormal fix (both also in `g52-geometry`), plus a fix for stale sampled-image bindings |
+| `gpu-dot-v7` | int8 dot products with IDP.v4i8 on Bifrost v7 (WIP, untested; older base) |
+
+Start here:
+- `GEOMETRY-HANDOFF.md`: where the geometry and tessellation work stands, who does what, and how a step goes.
+- `GEOMETRY-STEPS-2-6.md`: the step tracker (status table, checklists, log). `GEOMETRY-SHADER-PLAN.md`: the design.
+- `FP16.md`: fp16 on the G52.
+- `test/`: board tests (`gs`, `tess`, `fp16`, `swvs`, `vk13_test`). `tools/vkmark-ab.sh`: A/B benchmark.
+  `check.sh` and `panvk13`: the check script and the test wrapper.
+
+Paths in the notes are those on the author's board (`~/Documents/AI_Projects/...`). The `panvk13` wrapper
+preloads a local guard library that keeps Vulkan device discovery off the board's NPU, and won't run without it.
+
+## Vulkan 1.3 build notes (2026-11-24)
 
 Built 2026-11-24. **System-wide since root step 260 (run by Jordan 2026-11-24):** the build is copied to
 `/usr/local` (staged in `mesa-panvk/stage-arm64`, prefix /usr/local), Ubuntu's panvk ICD is diverted, and

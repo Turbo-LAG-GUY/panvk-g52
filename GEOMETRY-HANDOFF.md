@@ -17,7 +17,10 @@ emulation design after RADV's ETC2/ASTC, checkboxes 8.0-8.11 and the test lists.
 ## Who does what (Panfrost AI policy, `docs/drivers/panfrost.rst`)
 
 - **Jordan writes** every line in `src/panfrost`, `src/poly` and `src/compiler` (NIR), all commit messages, and anything
-  that goes upstream. He commits himself. Nothing is pushed; pushing is his call. (He also uses Codex in this tree.)
+  that goes upstream. He commits himself, and pushing is his call. (He also uses Codex in this tree.) Since
+  2026-12-29 the Mesa branches are on his GitHub at his request: fork `Turbo-LAG-GUY/mesa-g52` (remote `github`;
+  g52-geometry, g52-robustness2, panvk-fp16, gpu-dot-v7). panvk13 itself is `Turbo-LAG-GUY/panvk-g52` (remote `origin`).
+  Both are public. Nothing goes to Mesa's GitLab.
 - **Claude**: gives locations and snippets, reviews diffs, compile-checks, builds, runs tests and CTS, writes tests
   outside Mesa (`panvk13/test/`) and the scripts in `vk-cts/`, keeps the tracker, this file and memory current.
   **Never edits Mesa source.** Mesa's `CLAUDE.md` also forbids MRs or comments on Mesa's GitLab.
