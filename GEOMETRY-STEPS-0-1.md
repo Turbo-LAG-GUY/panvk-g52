@@ -1,6 +1,6 @@
 # Geometry shaders, steps 0 and 1: what to change (Jordan writes the driver code)
 
-Companion to `GEOMETRY-SHADER-PLAN.md`. Steps 2-6 and the overall status: `GEOMETRY-STEPS-2-6.md`. Written 2026-12-07 against `bcecec8462a1`/`820656265138`; line numbers are from
+Companion to `GEOMETRY-SHADER-PLAN.md`. Steps 2-6 and the overall status: `GEOMETRY-STEPS-2-8.md`. Written 2026-12-07 against `bcecec8462a1`/`820656265138`; line numbers are from
 `mesa-panvk-fp16` as checked out that day. `shader.c` = `src/panfrost/vulkan/panvk_vX_shader.c`, `draw.c` =
 `src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c`.
 

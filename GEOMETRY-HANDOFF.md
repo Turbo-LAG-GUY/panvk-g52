@@ -2,7 +2,7 @@
 
 Rewritten 2026-12-14 at the end of step 5 (steps 0-5 done and committed, nothing pushed); updated 2026-12-15 with
 step 7 (tessellation committed and checked) and the `test/tess` results. A new session starts here, then reads:
-1. `GEOMETRY-STEPS-2-6.md`: status table, the step 6 and step 7 checklists, open questions, log (newest last). The
+1. `GEOMETRY-STEPS-2-8.md` (was `-2-6`; renamed 2026-12-31, not committed yet): status table, the step 6 and step 7 checklists, open questions, log (newest last). The
    step 2-5 sections there are history now; their log entries hold every result and decision.
 2. `GEOMETRY-SHADER-PLAN.md`: why it works this way; "problem N" = its section 4.
 3. `GEOMETRY-STEPS-0-1.md`: only if step 1 code needs explaining.
@@ -13,6 +13,12 @@ Keep this file, the tracker and memory `panvk-geometry-shader-plan.md` current a
 what" and "How a step goes" below, then the tracker's "Step 8" section: hardware facts (this G52 lacks BC4-BC7), the
 emulation design after RADV's ETC2/ASTC, checkboxes 8.0-8.11 and the test lists. Base: branch `g52-geometry` at
 `158391293ccc`. GPU work goes through the NPU guard as before, and Steam must be closed for CTS runs.
+
+**2027-01-01: step 8 verified, step 9 (BC6H/BC7) added.** Step 8 is Jordan's code, uncommitted in `mesa-panvk-gs`. It was
+verified 2026-12-31: 0 of 5935 changed, `test/bc45` 24/24, BC CTS 1 Fail (host image transfer, tracker 8.2). Step 9 is
+planned in the tracker's "Step 9" section: an OpenCL C decoder in libpan ported from Mesa's CPU BPTC decoder, then
+`textureCompressionBC` = true with the switch on. It starts after step 8 is committed. A step 9 session reads the same
+sections as step 8, plus the step 8 log entry of 2026-12-31.
 
 ## Who does what (Panfrost AI policy, `docs/drivers/panfrost.rst`)
 

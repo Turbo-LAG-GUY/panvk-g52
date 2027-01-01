@@ -1,6 +1,7 @@
 # Geometry shaders, steps 2 to 6: tracker and edit points
 
-(Step 7, tessellation, was added 2026-12-13, and step 8, BC4/BC5 textures, on 2026-12-29. Both are in this file too.)
+(Step 7, tessellation, was added 2026-12-13, step 8, BC4/BC5 textures, on 2026-12-29, and step 9, BC6H/BC7 textures, on
+2027-01-01. All are in this file too.)
 
 Started 2026-12-08. Jordan decided that day to do the remaining steps. This file tracks them and lists what each one touches.
 **New session? Start with `GEOMETRY-HANDOFF.md`** (state, workflow, commands, step 1 gotchas, refreshed line numbers).
@@ -26,7 +27,8 @@ anything sent upstream. Claude writes tests outside Mesa, runs builds and CTS, r
 | 5 | Indirect draws | **done** 2026-12-14: `d7ce2a09aa65` (upstream JM fix: empty indexed indirect draws), `242949d8a8fc` (5a), `b8118794e38f` (factor GS jobs), `0a3b5d782e3a` (indirect GS); hook now `893cf8b7a706`. `test/gs` 27/27 direct + `--indirect`, step 3/4 lists unchanged, 0 faults | `test/gs --indirect` + new cases (CTS has almost no GS + indirect tests) |
 | 6 | Opt-in switch, limits, 32-bit build | 5 of 8 boxes ticked 2026-12-14 (`install-step6a`), committed 2026-12-15 as `09e91502d521` (hook dropped); 32-bit + FEX done 2026-12-15; Steam copies installed 2026-12-15, system = root step 310 (Jordan); open: DXVK/Portal 2, upstream decision | all 200 geometry tests, no baseline regressions |
 | 7 | Tessellation through `src/poly`, plus `multiDrawIndirect` on JM | 7a done 2026-12-14, committed 2026-12-15 as `632681fa1757`. **7b-7f done 2026-12-15**: 7b-7e committed 03:27 as `158391293ccc` "panvk: Add opt-in v7 tessellation support" (agent-written WIP + fixes for the 3 `test/tess` bugs; trailers `Assisted-by: LLM` + `Co-authored-by: Copilot`); 7f run on that commit. Nothing pushed | `dEQP-VK.tessellation.*` sample passes; DXVK reports feature level 11_0 |
-| 8 | BC4/BC5 textures, emulated (the G52 has no BC4-BC7 in hardware) | **added 2026-12-29, not started**; Jordan runs it in a new session | `texture.compressed` BC4/BC5 cases pass, 5935 baseline unchanged, Astroneer shows its normal maps |
+| 8 | BC4/BC5 textures, emulated (the G52 has no BC4-BC7 in hardware) | **code written (uncommitted), verified 2026-12-31**: 0 of 5935 changed (switch off, on, all three on), `test/bc45` 24/24, BC CTS 3544 Pass / 1 Fail (host image transfer, see 8.2); open: 8.2 fix, file header, 8.11 | `texture.compressed` BC4/BC5 cases pass, 5935 baseline unchanged, Astroneer shows its normal maps |
+| 9 | BC6H/BC7 textures, emulated; then `textureCompressionBC` = true with the switch on | **added 2027-01-01, not started**; after step 8 is committed | `test/bc67` passes, BC6H/BC7 CTS cases pass, every BC case gated on `textureCompressionBC` runs and passes, 5935 baseline unchanged, Astroneer with 0 BC stand-ins |
 
 Rules: one step at a time, each ends with its check plus `vk-cts/gs-check.sh TAG` (the 5935-test regression list). Step 1
 decides how vertex fetch works, so the step 2 details below may change after it.
@@ -535,38 +537,38 @@ views point at the decoded plane.
       decode them. In a scratch build only, OR bits 10-13 into the compressed-format mask and run the
       `dEQP-VK.texture.compressed.*bc4*|*bc5*` cases through the NPU guard with `PANVK_DEBUG=sync`. Expected: a GPU
       fault or wrong texels (the register is right). If they pass, step 8 shrinks to a quirk; that's unlikely.
-- [ ] 8.1 Decoded format. R8/RG8 UNORM/SNORM costs 2x the BC size, R16/RG16 4x. panfrost's own table pairs BC4 with
+- [x] 8.1 Decoded format (R8/RG8 chosen, exact in `test/bc45` and the CTS). R8/RG8 UNORM/SNORM costs 2x the BC size, R16/RG16 4x. panfrost's own table pairs BC4 with
       R16_UNORM (the interchange format Valhall decodes to). Start with R8/RG8, and move to R16 only if the
       `texture.compressed` precision checks fail.
-- [ ] 8.2 Format support (`get_image_plane_format_features()`, `panvk_physical_device.c:898`). Report BC4/BC5
+- [ ] 8.2 **1 CTS Fail, see the 2026-12-31 log.** Format support (`get_image_plane_format_features()`, `panvk_physical_device.c:898`). Report BC4/BC5
       UNORM/SNORM as SAMPLED_IMAGE, SAMPLED_IMAGE_FILTER_LINEAR, TRANSFER_SRC/DST and BLIT_SRC, optimal tiling only.
       No STORAGE, no attachments, no HOST_IMAGE_TRANSFER: line 957 adds that to any format with features, and
       `hostImageCopy = true` (`panvk_vX_physical_device.c:498`). Image format properties must agree.
       `textureCompressionBC` (`has_texture_compression_bc()`, vX:311) stays false because it needs BC6H/BC7 too;
       Vulkan allows per-format BC support without it.
-- [ ] 8.3 Image (`panvk_image.h`: `planes[PANVK_MAX_PLANES]` = 3, `plane_count`, `struct panvk_image_plane`). Add the
+- [x] 8.3 Image (`panvk_image.h`: `planes[PANVK_MAX_PLANES]` = 3, `plane_count`, `struct panvk_image_plane`). Add the
       decoded plane and include it in memory requirements, binding and aliasing rules. The raw plane keeps the block
       layout (a BC4 block is 8 bytes like R32G32_UINT, a BC5 block 16 bytes like R32G32B32A32_UINT), so copies and
       block-texel views stay exact.
-- [ ] 8.4 Views and descriptors (`panvk_vX_image_view.c`). A view in a BC4/BC5 format samples the decoded plane. A
+- [x] 8.4 Views and descriptors (`panvk_vX_image_view.c`). A view in a BC4/BC5 format samples the decoded plane. A
       size-compatible uncompressed view (`BLOCK_TEXEL_VIEW_COMPATIBLE`, e.g. R32G32_UINT) uses the raw plane.
-- [ ] 8.5 Decode job: a compute shader built with nir_builder, like `vk_texcompress_etc2.c`, run through vk_meta. It
+- [x] 8.5 Decode job: a compute shader built with nir_builder, like `vk_texcompress_etc2.c`, run through vk_meta. It
       reads the raw plane and writes the decoded plane for the copied region, block-aligned, for every layer and mip
       level touched. It runs after every write into the image: `CmdCopyMemoryToImageKHR` (buffer-to-image) and
       `CmdCopyImage2` into a BC image (`panvk_vX_cmd_meta.c:502`, `:704`), and any other path that writes it. First
       check which R8/RG8 (or R16) formats v7 can store to; if none can, decode with a draw into the decoded plane
       as a colour attachment instead.
-- [ ] 8.6 Reads: image-to-buffer (`CmdCopyImageToMemoryKHR`, `:547`) and image-to-image copies *from* a BC image read
+- [x] 8.6 Reads: image-to-buffer (`CmdCopyImageToMemoryKHR`, `:547`) and image-to-image copies *from* a BC image read
       the raw plane, so a round trip is exact. Blits from a BC image sample the decoded plane.
-- [ ] 8.7 Ordering: the decode belongs to the copy command, before the app's next barrier, so the app's barrier
+- [x] 8.7 Ordering: the decode belongs to the copy command, before the app's next barrier, so the app's barrier
       after its copy also covers the decode's writes. Check the batch and job order on JM.
-- [ ] 8.8 Opt-in switch like `PANVK_G52_GEOMETRY` (e.g. `PANVK_G52_BC45=1`), or always on: Jordan's call.
-- [ ] 8.9 Board tests (Claude writes them, `panvk13/test/bc45/`). Known blocks in both BC4 modes (red0 > red1 gives
+- [x] 8.8 Opt-in switch like `PANVK_G52_GEOMETRY` (e.g. `PANVK_G52_BC45=1`), or always on: Jordan's call.
+- [x] 8.9 Board tests (Claude writes them, `panvk13/test/bc45/`). Known blocks in both BC4 modes (red0 > red1 gives
       8 values; red0 <= red1 gives 6 values plus 0 and 1, or -1 and 1 for SNORM), SNORM -128 and -127, partial
       blocks at sizes that aren't multiples of 4 (Astroneer has 172x1628), mips, array layers, copy round trips, and
       BC <-> R32G32_UINT image-to-image copies. References: lavapipe (has BC) and Mesa's CPU decoder
       (`src/util/format/u_format_rgtc.c`).
-- [ ] 8.10 CTS: `dEQP-VK.texture.compressed.*bc4*|*bc5*`, `dEQP-VK.pipeline.*sampler*format.bc4*|*bc5*`,
+- [ ] 8.10 (run 2026-12-31: all pass except the 8.2 Fail) CTS: `dEQP-VK.texture.compressed.*bc4*|*bc5*`, `dEQP-VK.pipeline.*sampler*format.bc4*|*bc5*`,
       `dEQP-VK.api.copy_and_blit.*bc4*|*bc5*`, `dEQP-VK.image.texel_view_compatible.*bc4*|*bc5*` and
       `dEQP-VK.api.info.*format_properties*bc4*|*bc5*`, then `vk-cts/gs-check.sh TAG` (5935 baseline, 0 changes).
 - [ ] 8.11 In the game. The probe layer chooses "native" by itself for any format the driver supports, so only
@@ -579,6 +581,106 @@ G52 has natively at the same size as BC4/BC5, so raw plus EAC is 2x. That's loss
 
 **Upstream angle.** A shared `vk_texcompress_rgtc` helper in `src/vulkan/runtime`, next to the ETC2 and ASTC ones,
 would serve any driver whose hardware lacks BC4/BC5. That's shared Mesa code, so Jordan writes it too.
+
+## Step 9: BC6H/BC7 textures (added 2027-01-01)
+
+Jordan, 2027-01-01: "make a step 9 to add support for BC6/BC7". Same rules as steps 1-8: Jordan writes all of
+`src/panfrost` (and any shared `src/util` or `src/vulkan` code), Claude gives locations, reviews, builds, writes tests
+outside Mesa and runs the CTS. Line numbers: `158391293ccc` plus the uncommitted step 8 diff.
+
+**Why.** Three reasons:
+- Astroneer run 8 created 3 BC6H and 1 BC7 texture. The probe layer still stands in for them with flat blocks.
+- Most newer D3D11 games keep nearly all colour textures in BC7 and HDR ones in BC6H, so it matters beyond Astroneer.
+- With BC1-BC7 all there, panvk can report `textureCompressionBC` = true (with the switch on). The probe layer then no
+  longer has to fake that feature for DXVK. About 1500 CTS cases that step 8 could not run, because they check only
+  that feature, would run: 3D textures, pipeline sampler formats and transcoding.
+
+**What the hardware has.** `TEXTURE_FEATURES_0` = `0xf7fe03fe` (read 2026-12-29). Bits 14 (BC6H UF16), 15 (BC6H SF16) and
+16 (BC7 UNORM) are clear (`src/panfrost/genxml/v7.xml:96-98`). panvk maps them (`src/panfrost/lib/pan_format.c:257-260`:
+`BPTC_RGB_FLOAT`/`BPTC_RGB_UFLOAT` -> BC6H SF16/UF16 with RGBA16F, `BPTC_RGBA_UNORM`/`BPTC_SRGBA` -> BC7 with RGBA8),
+but `format_is_supported()` hides them, as it hid BC4/BC5. So this is emulation again.
+
+**Proposed design** (Jordan decides). Build on step 8. Keep its structure (a raw plane with the blocks, a linear decoded
+plane, a decode after every write through the same hooks in `CmdCopyMemoryToImageKHR` and `CmdCopyImage2`), and widen
+its `panvk_bc45_*` helpers to cover BC6H and BC7.
+
+- **Decoded formats.**
+  - BC7 UNORM and SRGB -> R8G8B8A8_UNORM / _SRGB: 4 bytes per texel, raw plus decoded = 5x the BC size. UNORM and SRGB
+    decode to the same bytes (sRGB only changes how sampling reads them), so a mutable BC7 image needs no third plane.
+    Only the view format differs. That's unlike BC4/BC5, where UNORM and SNORM decode differently.
+  - BC6H UFLOAT and SFLOAT -> R16G16B16A16_SFLOAT with alpha 1.0: 8 bytes per texel, 9x. UFLOAT and SFLOAT decode
+    differently, so mutable images keep step 8's third-plane rule (17x; DXVK's typeless BC6H may create these).
+    B10G11R11_UFLOAT would halve UFLOAT's cost but is lossy (6/6/5-bit mantissas against 10), so try it only if memory
+    hurts, and check the CTS thresholds.
+- **Decoder: an OpenCL C kernel, not nir_builder.** BC7 has 8 modes, 1 to 3 subsets, 64-entry partition tables, anchor
+  indices, p-bits, rotation and index-selection bits. BC6H has 14 modes, delta-coded endpoints, sign extension and
+  unquantizing. Written with nir_builder as in step 8, that's very long. Instead, write one kernel file in
+  `src/panfrost/libpan/` (next to `libpan_copy.cl`, `tessellator.cl`), built by mesa_clc and dispatched through panvk's
+  precompiled-kernel path: `panvk_vX_precomp_cache.c`, `jm/panvk_vX_cmd_precomp.c`; `jm/panvk_vX_cmd_query.c:236` is a
+  small example of a call.
+  - Port the decode half of Mesa's CPU decoder, `src/util/format/texcompress_bptc_tmp.h` (Intel 2014, MIT): the mode
+    tables, `partition_table1/2` at :246/:269, `anchor_indices` at :289, `decompress_rgba_unorm_block` at :657 and the
+    float decode after it. The encoder starts at :1527 and isn't needed. Keep its copyright notice in the port.
+    Reserved modes decode to zero (the `reserved` entries at :197-:237 and :557, :679, :980).
+  - Step 8 forces emulated images to linear, so the kernel can use plain addresses: raw plane base plus row and layer
+    strides in, decoded plane base plus strides out. It needs no image descriptors. One thread per 4x4 block writes up
+    to 16 texels and skips those past the region's edge.
+  - Lesson from step 4: precompiled kernels have no GPU model, so v7 gets BIFROST_LIMITED_CLPER. Use no subgroup ops.
+  - Optional later: move step 8's BC4/BC5 decode into the same kernel file, so all emulated BC uses one path.
+- **`textureCompressionBC`.** `has_texture_compression_bc()` (`panvk_vX_physical_device.c:309`) needs all ten
+  MALI_BC* bits. With the switch on and BC4-BC7 emulated, it can report true. The feature then promises
+  SAMPLED_IMAGE, BLIT_SRC and SAMPLED_IMAGE_FILTER_LINEAR in optimal tiling for all 16 BC formats (BC1 RGB/RGBA and
+  every sRGB variant included); check that the hardware BC1-BC3 entries already report those.
+- **Host image transfer (step 8's open 8.2).** The same CTS rule applies: every sampled format needs
+  HOST_IMAGE_TRANSFER while `hostImageCopy` is on. The mustpass has 1254 `image.host_image_copy` cases for BC6H/BC7.
+  Solve it once for all emulated BC formats: the host copy writes the raw plane and decodes on the CPU into the linear
+  decoded plane(s), with `util_format_bptc_*` and `util_format_rgtc*` (`src/util/format/u_format_bptc.c`,
+  `u_format_rgtc.c`).
+
+- [ ] 9.0 Prerequisite: step 8 committed, and Jordan's decision on 8.2 (it is shared with 9.7).
+- [ ] 9.1 Decoded formats and plane count: BC7 -> RGBA8 with 2 planes (UNORM/SRGB share the decoded plane); BC6H ->
+      RGBA16F with 2 planes, 3 for mutable images that may be viewed as the other float kind.
+- [ ] 9.2 Format support: widen `panvk_format_needs_bc45_emulation()` and the emulated branch of
+      `get_image_plane_format_features()` (`panvk_physical_device.c`) to BC6H/BC7, same features as step 8. Image format
+      properties must agree (optimal tiling only).
+- [ ] 9.3 Image planes and views: widen step 8's helpers (`panvk_image.h` `panvk_bc45_emulation_format()` and
+      `panvk_bc45_alternate_format()`, `panvk_image_view.h`, `select_plane_pfmt()` in `panvk_image.c`,
+      `panvk_vX_image_view.c`). An sRGB view of BC7 is the decoded plane viewed as R8G8B8A8_SRGB.
+- [ ] 9.4 Decoder kernel (libpan OpenCL C): all 8 BC7 modes and its reserved mode, all 14 BC6H modes in signed and
+      unsigned form and its reserved modes. Bit-exact against the CPU decoder it's ported from.
+- [ ] 9.5 Dispatch from step 8's hooks (`panvk_vX_cmd_meta.c`, after the compute copy in `CmdCopyMemoryToImageKHR` and
+      `CmdCopyImage2`) through the JM precomp path, with barriers as in step 8's `decode_bc45_region()`, then check
+      the batch and job order (8.7).
+- [ ] 9.6 Report `textureCompressionBC` = true when the switch is on and all of BC4-BC7 are emulated. Report 3D BC
+      images only if the 3D cases pass.
+- [ ] 9.7 Host image transfer for all emulated BC formats (closes 8.2 too).
+- [ ] 9.8 Switch: widen `PANVK_G52_BC45` into one BC switch (e.g. `PANVK_G52_BC=1`) or add `PANVK_G52_BC67=1`. Jordan's
+      call. `textureCompressionBC` needs both BC4/BC5 and BC6H/BC7 on.
+- [ ] 9.9 Board tests (Claude writes them, `panvk13/test/bc67/`, like `test/bc45`):
+      - BC7: every mode, partitions and anchors, p-bits, rotation and index selection (modes 4 and 5), and the
+        reserved mode.
+      - BC6H: all 14 modes signed and unsigned, delta endpoints that wrap, and the reserved modes.
+      - Sizes 4x4, 51x63 and 172x1628, 2 mips and 2 layers, padded strides, exact copy round trips, and BC <->
+        R32G32B32A32_UINT copies.
+      - Blits to RGBA8 and RGBA16F checked against lavapipe (it has BC) and `util_format_bptc_*_fetch_rgba`: exact
+        for BC7, and the same half-float bits for BC6H.
+- [ ] 9.10 CTS:
+      - New `vk-cts/lists/bc67-step9.txt`: every bc6h|bc7 case of the mustpass, 7450.
+      - Re-run `lists/bc45-step8.txt`, where the cases gated on `textureCompressionBC` now run.
+      - Then every bc1-bc7 case (27338; BC1-BC3 now also go through the feature-gated paths).
+      - `vk-cts/gs-check.sh TAG` with the switch off, and the 5935 baseline with all switches on (as
+        `bc45-flagon.sh` does).
+- [ ] 9.11 In the game: the probe layer picks "native" for every BC format, so 0 stand-ins. Compare the look and the GPU
+      memory with runs 9 and 10.
+
+**Cost to watch: memory.** BC7 costs 5x and BC6H 9x (17x when mutable). Astroneer has only 4 of these textures, so it
+won't notice, but a BC7-heavy game would. A later option is transcoding BC7 into ASTC 4x4 LDR and BC6H into ASTC 4x4
+HDR: the G52 has both in hardware with the same 16-byte block, so raw plus transcoded = 2x. But encoding ASTC on the
+GPU is a big job, and lossy. Parked until memory forces it.
+
+**Upstream angle.** Other Bifrost Malis also lack BC4-BC7. Together with step 8 this would give panvk full BC on them.
+A shared `vk_texcompress_bptc` helper in `src/vulkan/runtime` would also fit there, but libpan kernels are panvk-only,
+so Jordan picks which.
 
 ## Parked ideas (not part of the step plan)
 
@@ -1025,3 +1127,30 @@ supported", seen in the 7a list).
 - 2026-12-29: **step 8 added** (Jordan: "I want to add BC4/BC5 support to the driver ... I'll spawn another code
   session since it might take a while"). Read this board's `TEXTURE_FEATURES_0` = `0xf7fe03fe`: BC1-BC3, ETC2/EAC and
   ASTC are in hardware, BC4-BC7 are not, so BC4/BC5 must be emulated. Plan and checkboxes in the step 8 section.
+- 2026-12-31: **step 8 verified** (Jordan's code, uncommitted on `g52-geometry` 158391293ccc: 9 files +232/-10 plus the
+  new `panvk_vX_meta_bc45.c`; switch `PANVK_G52_BC45=1`, v7 only; R8/RG8 decoded plane, forced linear, a third plane
+  for UNORM/SNORM mutable images; compute decode after CmdCopyMemoryToImageKHR and CmdCopyImage2). Frozen as
+  `install-step8` (`vk-cts/results/gs-step8.*`; the diff lacks the untracked file, so it is copied as
+  `gs-step8.panvk_vX_meta_bc45.c`, sums in `gs-step8.sha256`). Results, 0 kernel faults in every run:
+  - `gs-check.sh step8` (switch off): build OK, layer test 18/18, 5935 baseline 0 changed.
+  - `vk-cts/bc45-flagon.sh step8` (new): `test/bc45` 12/12 on lavapipe and 12/12 on the G52, 0 mismatches;
+    `lists/bc45-step8.txt` (new: every bc4|bc5 case of the mustpass, 8450) with the switch on 3544 Pass, 4905
+    NotSupported, 1 Fail, with it off 8234 NotSupported + 216 Pass (switch gates everything); 5935 baseline with
+    `PANVK_G52_BC45=1` and with all three switches on: 0 changed each.
+  - The Fail: `image.host_image_copy.query.optimal.bc5_snorm_block` (the only BC format that test covers). CTS rule
+    (vktImageHostImageCopyTests.cpp:2171): with hostImageCopy on, every non-depth format with SAMPLED_IMAGE in
+    optimal tiling must also have HOST_IMAGE_TRANSFER. My 8.2 note said to leave it off; that was wrong. Fix options
+    for Jordan: host copies for the emulated formats (raw plane + CPU decode into the linear decoded plane(s) with
+    `util_format_rgtc*`), or accept it while the switch is opt-in. DXVK doesn't use host copies.
+  - NotSupported is expected: ~1500 need `textureCompressionBC` (3D textures, pipeline sampler formats, transcoding;
+    needs BC6H/BC7 too), the rest need copy_memory_indirect, filter_cubic, shader_object, sparse, blit destination,
+    storage or attachments. Every runnable 2D `texture.compressed` case passes (24/24).
+  - Review: decoder matches `u_format_rgtc` (integer interpolation, -128 -> -127, selector split across the 32-bit
+    boundary), partial blocks masked, decode inside the meta save/restore. `panvk_vX_meta_bc45.c` line 2 says
+    "Copyright 2026 Google LLC" (likely from `vk_texcompress_etc2.c`): Jordan to set the header.
+  - Left: the 8.2 fix or decision, the header, commit (Jordan), then 8.11 (Astroneer run; memory: mutable BC5 images
+    get 3 planes = 5x the BC size).
+- 2027-01-01: **step 9 added** (Jordan: "make a step 9 to add support for BC6/BC7"; he reboots for a new kernel and a
+  known 20 W power supply first, then the Astroneer run for step 8). Same register: bits 14-16 clear, so BC6H/BC7 are
+  emulated like BC4/BC5. Proposed: an OpenCL C decoder in libpan ported from `texcompress_bptc_tmp.h`, BC7 -> RGBA8
+  and BC6H -> RGBA16F, then `textureCompressionBC` = true with the switch. Plan and checkboxes in the step 9 section.

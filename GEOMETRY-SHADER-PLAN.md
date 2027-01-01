@@ -98,7 +98,7 @@ It also picks a shape, and the shape decides how hard the draw is:
 ## 5. Steps
 
 Each step ends with a check. Do not start the next one until it passes.
-**Progress and edit points for steps 2-6: `GEOMETRY-STEPS-2-6.md` (the tracker, 2026-12-08).**
+**Progress and edit points for steps 2-6: `GEOMETRY-STEPS-2-8.md` (the tracker, 2026-12-08).**
 
 **0. Baseline and layer fix** (exact edits for steps 0 and 1: `GEOMETRY-STEPS-0-1.md`)
 - Read MR 38401 and check its state again. Jordan may want to ask on `#panfrost` whether JM support is wanted or under way.

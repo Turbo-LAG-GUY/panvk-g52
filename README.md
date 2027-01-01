@@ -15,7 +15,7 @@ Mesa branches in the fork, on upstream Mesa main 8a9009e0482c (2026-11-14):
 
 Start here:
 - `GEOMETRY-HANDOFF.md`: where the geometry and tessellation work stands, who does what, and how a step goes.
-- `GEOMETRY-STEPS-2-6.md`: the step tracker (status table, checklists, log). `GEOMETRY-SHADER-PLAN.md`: the design.
+- `GEOMETRY-STEPS-2-8.md`: the step tracker (status table, checklists, log). `GEOMETRY-SHADER-PLAN.md`: the design.
 - `FP16.md`: fp16 on the G52.
 - `test/`: board tests (`gs`, `tess`, `fp16`, `swvs`, `vk13_test`). `tools/vkmark-ab.sh`: A/B benchmark.
   `check.sh` and `panvk13`: the check script and the test wrapper.
